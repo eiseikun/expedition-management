@@ -144,10 +144,12 @@
       -webkit-user-select: none;
       cursor: grab;
     }
+      #appWrap, #bottomNavGrid { transition: max-width .2s ease; }
+    body.exp-wide #appWrap, body.exp-wide #bottomNavGrid { max-width: min(1500px, 100%) !important; }
   </style>
 </head>
 <body class="min-h-screen pb-20 overflow-x-hidden">
-  <div class="max-w-xl mx-auto min-h-screen bg-[#F3F6F9] sm:border-x sm:border-[#E5DED4]">
+  <div id="appWrap" class="max-w-xl md:max-w-3xl mx-auto min-h-screen bg-[#F3F6F9] sm:border-x sm:border-[#E5DED4]">
 
     <!-- ヘッダー -->
     <header class="sticky top-0 z-30 bg-[#F3F6F9]/95 backdrop-blur-sm border-b border-[#E5DED4] px-4 py-3 flex items-center justify-between gap-2">
@@ -552,7 +554,7 @@
 
     <!-- 下部固定ナビ（6タブ：遠征は登録・管理の左、Wikiは一番右） -->
     <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-sm border-t border-[#E5DED4]">
-      <div id="bottomNavGrid" class="max-w-xl mx-auto grid grid-cols-6 py-1.5">
+      <div id="bottomNavGrid" class="max-w-xl md:max-w-3xl mx-auto grid grid-cols-6 py-1.5">
         <button type="button" onclick="switchTab('ranking', true)" id="nav-ranking" class="nav-btn flex flex-col items-center py-1 text-[#1E5A8C]">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
           <span class="text-[10px] font-bold mt-1">ランキング</span>
@@ -1235,6 +1237,7 @@ function renderGuestDummyViews() {
 
 /* --- タブ切替 --- */
 function switchTab(tab, fromNav) {
+  document.body.classList.toggle("exp-wide", tab === "expedition");
   if (isGuestMode) {
     if (tab === "wiki" && !isTierGuestMode) return;
     if ((tab === "personal" || tab === "roster" || tab === "expedition") && !fromNav) return;
