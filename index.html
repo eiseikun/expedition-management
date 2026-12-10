@@ -31,7 +31,7 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
     return {
       records,
       wikiPages:[
-        { id:"wiki-1", category:"基本攻略", title:"ねこ海賊団の掟", updatedAt:ds(now), body:"## ようこそ\n- ここは **ねこ海賊団** の魔物襲来ログです\n- 毎日のスコアを記録して、みんなで順位を競おう\n> 管理者ログインで編集できます。\n## 基本立ち回り\n- 火力スキルを優先\n- ボス討伐前の準備を忘れずに" },
+        { id:"wiki-1", category:"基本攻略", title:"ねこ海賊団の掟", updatedAt:ds(now), body:"## ようこそ\n- ここは **ねこ海賊団** のクランサイトです\n- 毎日のスコアを記録して、みんなで順位を競おう\n> 管理者ログインで編集できます。\n## 基本立ち回り\n- 火力スキルを優先\n- ボス討伐前の準備を忘れずに" },
         { id:"wiki-2", category:"基本攻略", title:"曜日ボスの倒し方", updatedAt:ds(now), body:"## ポイント\n- 曜日ごとにボスが変わります\n- 得意な曜日を見つけて伸ばそう" }
       ],
       wikiCategoryOrder:["基本攻略"], nameAliases:[],
@@ -105,7 +105,7 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
 
   <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>ねこ海賊団｜魔物襲来・遠征ログ</title>
+  <title>ねこ海賊団｜クランサイト</title>
   <meta name="claude:search" content="ねこ海賊団クランの魔物襲来ランキングと遠征ログを見るページ。曜日別ボスのダメージランキング、TOP3、攻略Wiki、スキルTier表メーカーを備えたクラン管理ポータル風のゲーム攻略ページ。ネイビーを基調にした猫の海賊モチーフのデザイン。">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
@@ -193,6 +193,234 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
       #appWrap, #bottomNavGrid { transition: max-width .2s ease; }
     body.exp-wide #appWrap, body.exp-wide #bottomNavGrid { max-width: min(1500px, 100%) !important; }
   </style>
+<style>
+#mi-root,#mi-roster-admin{
+  --bg:#F3F6F9;--bg-panel:#FFFFFF;--bg-panel2:#F8F5F0;--bg-panel3:#F3F6F9;
+  --border:#E5DED4;--border-soft:#F0EAE0;
+  --gold:#1E5A8C;--gold-soft:#1E5A8C;--blood:#B3402F;--blood-bright:#B3402F;
+  --banner-bright:#2F7FC0;--banner-mid:#1E5A8C;--banner-dark:#174A73;
+  --cyan:#1E7F70;--silver:#9AA5B1;--bronze:#C17A4A;
+  --text:#231F1E;--text-dim:#6E6762;--text-faint:#9A938C;--up:#3E9F58;--down:#D0454A;
+}
+#mi-root *,#mi-roster-admin *{box-sizing:border-box;}
+  #mi-root{color:var(--text);font-family:'Noto Sans JP',sans-serif;padding:0 0 24px 0;}
+  .mi-wrap{max-width:100%;margin:0;padding:0;}
+
+  .mi-header{position:relative;padding:28px 0 18px;text-align:center;overflow:hidden;}
+  .mi-eyebrow{
+    font-family:'Cinzel',serif;font-size:11px;letter-spacing:.28em;
+    color:var(--gold-soft);text-transform:uppercase;opacity:.85;margin-bottom:6px;
+  }
+  .mi-banner{position:relative;display:inline-block;padding:10px 38px;margin-top:2px;}
+  .mi-banner::before{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg, var(--banner-bright), var(--banner-mid) 70%, var(--banner-dark));
+    clip-path:polygon(3% 0%, 97% 0%, 100% 30%, 96% 50%, 100% 70%, 97% 100%, 3% 100%, 0% 68%, 4% 50%, 0% 32%);
+    box-shadow:0 8px 24px -8px rgba(47,143,212,.6);
+  }
+  .mi-title{
+    position:relative;font-family:'Shippori Mincho',serif;font-weight:800;
+    font-size:26px;letter-spacing:.06em;color:#fdf6e3;
+    text-shadow:0 2px 6px rgba(0,0,0,.5);
+    white-space:nowrap;
+  }
+  .mi-sub{margin-top:10px;font-size:11px;color:var(--text-faint);letter-spacing:.16em;font-family:'Cinzel',serif;}
+
+  .mi-scopeswitch{display:flex;gap:8px;margin:18px 0 10px;}
+  .mi-scope-btn{
+    flex:1;text-align:center;padding:11px 6px;border-radius:11px;font-size:13px;font-weight:700;
+    background:var(--bg-panel);border:1px solid var(--border);color:var(--text-dim);cursor:pointer;letter-spacing:.02em;
+  }
+  .mi-scope-btn.active{border-color:var(--cyan);color:var(--cyan);background:rgba(69,196,176,.12);box-shadow:inset 0 0 0 1px rgba(69,196,176,.25);}
+  .mi-admin-btn{
+    display:inline-flex;align-items:center;gap:4px;padding:7px 13px;border-radius:999px;
+    font-size:12px;font-weight:700;background:var(--bg-panel);border:1px solid var(--border);
+    color:var(--text-dim);cursor:pointer;letter-spacing:.02em;
+  }
+  .mi-admin-btn.active{border-color:var(--gold);color:var(--gold-soft);background:rgba(212,175,55,.12);}
+  .mi-admin-btn-ghost{padding:7px 11px;opacity:.55;}
+  .mi-admin-btn-ghost.active{opacity:1;border-color:var(--cyan);color:var(--cyan);background:rgba(69,196,176,.12);}
+
+  .mi-tabs{display:flex;gap:6px;margin:0 0 16px;background:var(--bg-panel);border:1px solid var(--border);border-radius:12px;padding:5px;}
+  .mi-tab{
+    flex:1;text-align:center;padding:10px 4px;border-radius:8px;font-size:13px;font-weight:700;
+    color:var(--text-dim);cursor:pointer;user-select:none;letter-spacing:.02em;transition:all .15s;
+  }
+  .mi-tab.active{background:linear-gradient(180deg,#2a2033,var(--bg-panel3));color:var(--gold-soft);box-shadow:inset 0 0 0 1px rgba(212,175,55,.35);}
+
+  .mi-pillrow{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;}
+  .mi-pillrow::-webkit-scrollbar{height:4px;}
+  .mi-pillrow::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+  .mi-pill{
+    flex:0 0 auto;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:600;
+    background:var(--bg-panel2);border:1px solid var(--border);color:var(--text-dim);cursor:pointer;white-space:nowrap;
+  }
+  .mi-pill.active{background:rgba(212,175,55,.14);border-color:var(--gold);color:var(--gold-soft);}
+
+  .mi-panel{background:var(--bg-panel);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:16px;}
+  .mi-panel-title{font-family:'Shippori Mincho',serif;font-weight:800;font-size:15px;color:var(--gold-soft);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+  .mi-collapse-toggle{cursor:pointer;user-select:none;justify-content:space-between;margin-bottom:0;}
+  .mi-collapsible .mi-collapse-body{margin-top:12px;}
+  .mi-chevron{color:var(--text-faint);font-size:12px;}
+  .mi-updated{font-size:11px;color:var(--text-faint);margin-bottom:10px;font-family:'JetBrains Mono',monospace;}
+
+  .mi-rank-row{display:flex;align-items:center;gap:12px;padding:11px 6px;border-bottom:1px solid var(--border-soft);border-left:3px solid transparent;}
+  .mi-rank-row:last-child{border-bottom:none;}
+  .mi-rank-row.home{border-left-color:var(--cyan);background:rgba(69,196,176,.06);border-radius:6px;}
+  .mi-rank-num{
+    flex:0 0 32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+    font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;background:var(--bg-panel2);color:var(--text-dim);
+  }
+  .mi-rank-row.r1 .mi-rank-num{background:linear-gradient(160deg,#f4d874,var(--gold));color:#2a2205;box-shadow:0 0 12px -2px rgba(212,175,55,.7);}
+  .mi-rank-row.r2 .mi-rank-num{background:linear-gradient(160deg,#e4e9ee,var(--silver));color:#232830;}
+  .mi-rank-row.r3 .mi-rank-num{background:linear-gradient(160deg,#e3a877,var(--bronze));color:#2b1908;}
+  .mi-table-badge{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:26px;height:26px;padding:0 6px;border-radius:7px;
+    font-family:'JetBrains Mono',monospace;font-weight:700;font-size:12.5px;
+    background:var(--bg-panel3);color:var(--text-dim);
+  }
+  .mi-table-badge.r1{background:linear-gradient(160deg,#f4d874,var(--gold));color:#2a2205;box-shadow:0 0 10px -2px rgba(212,175,55,.7);}
+  .mi-table-badge.r2{background:linear-gradient(160deg,#e4e9ee,var(--silver));color:#232830;}
+  .mi-table-badge.r3{background:linear-gradient(160deg,#e3a877,var(--bronze));color:#2b1908;}
+  .mi-rank-clan{flex:1;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .mi-name-link{cursor:pointer;text-underline-offset:3px;text-decoration:underline dotted rgba(232,207,122,.4);}
+  .mi-name-link:active{opacity:.6;}
+  .mi-home-tag{font-size:10px;color:var(--cyan);border:1px solid var(--cyan);border-radius:5px;padding:1px 5px;margin-left:6px;font-weight:700;vertical-align:middle;}
+  .mi-home-row td{background:rgba(69,196,176,.06);}
+  .mi-rank-score{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--cyan);font-size:13.5px;}
+  .mi-empty{text-align:center;color:var(--text-faint);font-size:13px;padding:30px 10px;line-height:1.8;}
+  .mi-noshow{padding:8px 6px;font-size:12.5px;color:var(--text-faint);border-bottom:1px solid var(--border-soft);}
+  .mi-noshow:last-child{border-bottom:none;}
+
+  .mi-btn{
+    background:linear-gradient(180deg,#2a3244,var(--bg-panel3));border:1px solid var(--border);color:var(--text);
+    padding:10px 16px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.02em;
+  }
+  .mi-btn:hover{border-color:var(--gold);}
+  .mi-btn-gold{background:linear-gradient(180deg,var(--gold-soft),var(--gold));color:#241d05;border:none;}
+  .mi-btn-cyan{background:transparent;border:1px solid var(--cyan);color:var(--cyan);}
+  .mi-btn-danger{background:transparent;border:1px solid var(--blood-bright);color:#f3a3a3;}
+  .mi-btn-ghost{background:transparent;border:1px solid var(--border);color:var(--text-dim);}
+  .mi-btn-sm{padding:6px 10px;font-size:11.5px;border-radius:7px;}
+  .mi-field{margin-bottom:12px;}
+  .mi-label{display:block;font-size:11.5px;color:var(--text-dim);margin-bottom:6px;letter-spacing:.03em;}
+  .mi-input, .mi-select{
+    width:100%;background:var(--bg-panel2);border:1px solid var(--border);color:var(--text);
+    padding:10px 12px;border-radius:8px;font-size:13.5px;font-family:'Noto Sans JP',sans-serif;
+  }
+  .mi-input:focus, .mi-select:focus{outline:none;border-color:var(--gold);}
+  .mi-input::placeholder{color:var(--text-faint);}
+  .mi-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .mi-row3{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;}
+  .mi-toast{
+    position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--bg-panel3);
+    border:1px solid var(--gold);color:var(--gold-soft);padding:10px 18px;border-radius:999px;font-size:12.5px;
+    font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:50;white-space:nowrap;
+  }
+
+  .mi-subtabs{display:flex;gap:8px;margin-bottom:14px;}
+  .mi-subtab{padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;border:1px solid var(--border);color:var(--text-dim);cursor:pointer;}
+  .mi-subtab.active{border-color:var(--cyan);color:var(--cyan);background:rgba(69,196,176,.1);}
+
+  .mi-chiprow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;}
+  .mi-chip{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--bg-panel2);border:1px solid var(--border);font-size:12px;}
+  .mi-chip-x{cursor:pointer;color:var(--text-faint);font-weight:700;}
+  .mi-chip-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
+
+  .mi-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:11.5px;color:var(--text-dim);}
+  .mi-legend span{display:inline-flex;align-items:center;gap:6px;}
+  .mi-legend i{width:10px;height:10px;border-radius:2px;display:inline-block;}
+
+  .mi-table{width:100%;border-collapse:collapse;font-size:12px;}
+  .mi-table th{text-align:left;color:var(--text-faint);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--border);font-size:11px;}
+  .mi-table th.mi-sortable{cursor:pointer;user-select:none;white-space:nowrap;}
+  .mi-table th.mi-sortable:hover{color:var(--gold-soft);}
+  .mi-table td{padding:8px 6px;border-bottom:1px solid var(--border-soft);color:var(--text);}
+  .mi-col-fixed{width:64px;min-width:64px;}
+  .mi-table tr:hover td{background:rgba(255,255,255,.02);}
+  .mi-scroll-x{overflow-x:auto;}
+
+  .mi-daterange{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px;}
+  .mi-date-btn{background:var(--bg-panel2);border:1px solid var(--border);color:var(--text);padding:10px 12px;border-radius:8px;font-size:13px;font-family:'JetBrains Mono',monospace;cursor:pointer;text-align:center;}
+  .mi-date-btn.active{border-color:var(--gold);color:var(--gold-soft);}
+  .mi-date-btn:active{border-color:var(--gold);}
+  .mi-cal-panel{background:var(--bg-panel2);border:1px solid var(--border);border-radius:10px;padding:12px;margin:10px 0 16px;}
+  .mi-cal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .mi-cal-month{font-family:'Shippori Mincho',serif;font-weight:800;color:var(--gold-soft);font-size:14px;}
+  .mi-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+  .mi-cal-wd{text-align:center;font-size:10px;color:var(--text-faint);padding:4px 0;}
+  .mi-cal-cell{text-align:center;padding:9px 0;border-radius:8px;font-size:12.5px;cursor:pointer;background:var(--bg-panel3);font-family:'JetBrains Mono',monospace;}
+  .mi-cal-cell:hover{background:#2a3244;}
+  .mi-cal-cell.sel{background:linear-gradient(160deg,#f4d874,var(--gold));color:#241d05;font-weight:700;}
+  .mi-cal-cell.mi-cal-empty{cursor:default;background:transparent;}
+
+  .mi-lockgate{text-align:center;padding:26px 10px;}
+  .mi-modal-backdrop{position:fixed;inset:0;background:rgba(5,6,10,.72);z-index:200;display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(2px);}
+  .mi-modal{background:var(--bg-panel);border:1px solid var(--border);border-radius:16px 16px 0 0;width:100%;max-width:480px;max-height:80vh;overflow-y:auto;padding:18px;}
+  @media (min-width:560px){
+    .mi-modal-backdrop{align-items:center;padding:20px;}
+    .mi-modal{border-radius:16px;max-height:76vh;}
+  }
+  .mi-lock-icon{font-size:28px;margin-bottom:10px;opacity:.7;}
+  .mi-err{color:var(--down);font-size:12px;margin-top:8px;}
+  .mi-note{font-size:11px;color:var(--text-faint);line-height:1.7;margin-top:14px;}
+  .mi-diff-up{color:var(--up);}
+  .mi-diff-down{color:var(--down);}
+  .mi-footer-note{font-size:11px;color:var(--text-faint);line-height:2;text-align:center;margin-top:6px;}
+
+  .mi-roster-row{display:flex;align-items:center;justify-content:space-between;padding:8px 4px;border-bottom:1px solid var(--border-soft);font-size:13px;gap:8px;flex-wrap:wrap;}
+  .mi-roster-row:last-child{border-bottom:none;}
+  .mi-roster-check{flex:0 0 auto;display:flex;align-items:center;}
+  .mi-roster-check input{width:16px;height:16px;accent-color:var(--gold);cursor:pointer;}
+  .mi-roster-name{flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .mi-roster-actions{display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap;}
+  .mi-former-row{flex:1 0 100%;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:2px 0 2px 24px;}
+  .mi-former-label{font-size:11px;color:var(--text-faint);}
+  .mi-former-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border-radius:999px;font-size:11.5px;
+    background:var(--bg-panel2);border:1px solid var(--border);color:var(--text-dim);}
+  .mi-former-chip button{border:none;background:transparent;color:var(--text-faint);cursor:pointer;font-size:13px;line-height:1;padding:2px 6px;border-radius:999px;}
+  .mi-former-chip button:hover{color:var(--down);background:rgba(224,85,90,.12);}
+
+  .mi-bulk-row{display:grid;grid-template-columns:1fr 120px;gap:10px;align-items:center;padding:6px 0;}
+  .mi-bulk-name{font-size:13px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+  @media (max-width:400px){
+    .mi-title{font-size:20px;}
+    .mi-row2{grid-template-columns:1fr;}
+    .mi-bulk-row{grid-template-columns:1fr 96px;}
+  }
+
+/* ---- 現行サイトの配色に合わせた上書き ---- */
+#mi-root .mi-scope-btn.active{border-color:#1E5A8C;color:#1E5A8C;background:#EAF3FB;box-shadow:none;}
+#mi-root .mi-tab.active{background:#1E5A8C;color:#fff;box-shadow:none;}
+#mi-root .mi-tabs,#mi-roster-admin .mi-tabs{background:#fff;}
+.mi-pill.active{background:#EAF3FB;border-color:#1E5A8C;color:#1E5A8C;}
+.mi-panel-title{font-family:'Zen Maru Gothic','Noto Sans JP',sans-serif;color:#231F1E;}
+.mi-cal-month{font-family:'Zen Maru Gothic','Noto Sans JP',sans-serif;color:#231F1E;}
+.mi-btn{background:#F3F6F9;color:#231F1E;}
+.mi-btn:hover{border-color:#1E5A8C;}
+.mi-btn-gold{background:#1E5A8C;color:#fff;border:none;}
+.mi-btn-gold:hover{background:#174A73;}
+.mi-btn-cyan{background:transparent;}
+.mi-btn-danger{background:transparent;color:#B3402F;}
+.mi-btn-ghost{background:transparent;}
+.mi-btn[disabled]{opacity:.4;cursor:default;}
+.mi-rank-row.home,.mi-home-row td{background:rgba(30,127,112,.07);}
+.mi-rank-row.r1 .mi-rank-num,.mi-table-badge.r1{background:linear-gradient(160deg,#F4D874,#D4AF37);color:#2a2205;box-shadow:none;}
+.mi-name-link{text-decoration-color:rgba(30,90,140,.45);}
+.mi-toast{background:#231F1E;border:1px solid #1E5A8C;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);}
+.mi-table tr:hover td{background:rgba(30,90,140,.04);}
+.mi-cal-cell:hover{background:#E5DED4;}
+.mi-cal-cell.sel{background:#1E5A8C;color:#fff;}
+.mi-modal-backdrop{background:rgba(35,31,30,.45);}
+.mi-former-chip button:hover{background:rgba(208,69,74,.12);}
+.mi-roster-check input{accent-color:#1E5A8C;}
+#mi-roster-admin{margin-bottom:16px;}
+
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body class="min-h-screen pb-20 overflow-x-hidden">
   <div id="appWrap" class="max-w-xl md:max-w-3xl mx-auto min-h-screen bg-[#F3F6F9] sm:border-x sm:border-[#E5DED4]">
@@ -215,19 +443,21 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
           <div class="flex items-center gap-1.5 text-[11px] text-[#6E6762] truncate">
             <span>アーチャー伝説2</span><span>/</span><span id="todayBadge" class="font-bold text-[#1E5A8C]">今日: -</span>
           </div>
-          <h1 id="headerClanTitle" class="font-title font-bold text-base text-[#231F1E] leading-tight truncate">ねこ海賊団 魔物襲来ログ</h1>
+          <h1 id="headerClanTitle" class="font-title font-bold text-base text-[#231F1E] leading-tight truncate">ねこ海賊団クランサイト</h1>
         </div>
       </div>
-      <button type="button" onclick="openAuthModal()" id="adminStatusBtn" class="shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap">
+      <div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="openMiPersonal()" id="personalPageBtn" class="shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><span>個人ページ</span></button><button type="button" onclick="openAuthModal()" id="adminStatusBtn" class="shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         <span id="adminLockText">閲覧モード</span>
-      </button>
+      </button></div>
     </header>
 
     <main class="p-4 space-y-5">
 
-      <!-- タブ1：曜日別ランキング -->
+      <!-- タブ1：魔物襲来（クランランキング） -->
       <section id="tab-ranking" class="space-y-4">
+        <div id="mi-root"><div class="mi-wrap" id="mi-app"></div></div>
+        <div id="legacyRankingContent" class="hidden">
         <div id="weeklyArchiveBar" class="hidden bg-white rounded-lg border border-[#E5DED4] px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-xs font-bold text-[#231F1E]">過去の週別ランキング・個人推移</div>
@@ -280,58 +510,25 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
           </div>
           <div id="rankingList" class="divide-y divide-[#F0EAE0]"></div>
         </div>
+      </div>
       </section>
 
-      <!-- タブ2：個人分析 -->
-      <section id="tab-personal" class="hidden space-y-4">
-        <div id="personalRealContent" class="space-y-4">
-          <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
-            <div>
-              <label class="block text-xs font-bold text-[#6E6762] mb-1">メンバーを選択</label>
-              <select id="memberSelect" onchange="renderPersonal()" class="w-full text-sm font-bold border border-[#D8CFC2] rounded-md px-3 py-2 bg-white outline-none"></select>
-            </div>
-            <div class="grid grid-cols-2 gap-2.5">
-              <div class="p-3 rounded-md bg-[#EAF3FB] border border-[#F2D3D6]">
-                <div class="text-[11px] font-bold text-[#1E5A8C]">得意な曜日（全体傾向比）</div>
-                <div id="bestRelativeDay" class="text-sm font-bold mt-0.5">-</div>
-                <div id="bestRelativeSub" class="text-[11px] text-[#6E6762] mt-0.5">-</div>
-              </div>
-              <div class="p-3 rounded-md bg-[#F4F6F8] border border-[#DCE2E8]">
-                <div class="text-[11px] font-bold text-[#4A6580]">伸びしろ曜日（全体傾向比）</div>
-                <div id="weakRelativeDay" class="text-sm font-bold mt-0.5">-</div>
-                <div id="weakRelativeSub" class="text-[11px] text-[#6E6762] mt-0.5">-</div>
-              </div>
-            </div>
-            <div class="pt-2 border-t border-[#F0EAE0] flex items-center justify-between gap-2">
-              <span class="text-[10px] text-[#6E6762]">SNS・オプチャ共有用の個人成績カード</span>
-              <button type="button" onclick="openPersonalCardModal()" class="shrink-0 px-3 py-1.5 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white text-[11px] font-bold">個人成績カードを出力</button>
-            </div>
-          </div>
-          <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5">
-            <h3 class="font-bold text-xs">曜日別の相対パフォーマンス（ボス難易度補正）</h3>
-            <p class="text-[11px] text-[#6E6762] mt-0.5 mb-3">曜日ごとのダメージの出やすさを補正し、クラン平均を100%として算出しています。</p>
-            <div class="h-48"><canvas id="relativeDayChart"></canvas></div>
-          </div>
-          <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5">
-            <div class="flex items-center justify-between mb-2">
-              <h3 class="font-bold text-xs">ダメージ推移</h3>
-              <select id="historyDayFilter" onchange="renderPersonal()" class="text-xs border border-[#E5DED4] rounded px-2 py-1 bg-white">
-                <option value="ALL">すべての曜日</option><option value="月">月曜日</option><option value="火">火曜日</option><option value="水">水曜日</option><option value="木">木曜日</option><option value="金">金曜日</option><option value="土">土曜日</option><option value="日">日曜日</option>
-              </select>
-            </div>
-            <div class="h-52"><canvas id="historyLineChart"></canvas></div>
-          </div>
-          <div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-            <div class="px-3.5 py-2.5 border-b border-[#E5DED4] bg-[#F8F5F0] font-bold text-xs">記録履歴</div>
-            <div id="personalHistoryList" class="divide-y divide-[#F0EAE0] max-h-72 overflow-y-auto"></div>
-          </div>
+      <!-- タブ2：チップ寄贈 -->
+      <section id="tab-tip" class="hidden space-y-4">
+        <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5">
+          <h2 class="font-bold text-sm">チップ寄贈</h2>
+          <p class="text-[11px] text-[#6E6762] mt-1">準備中です。</p>
         </div>
-        <div id="guestDummyPersonalBox" class="hidden space-y-3"></div>
       </section>
 
       <!-- タブ3：クラン名簿 -->
       <section id="tab-roster" class="hidden space-y-4">
         <div id="rosterRealContent" class="space-y-4">
+          <div id="rosterPaneBar" class="hidden bg-white rounded-lg border border-[#E5DED4] p-1.5 grid grid-cols-2 gap-1.5">
+            <button type="button" id="rosterPaneViewBtn" onclick="setRosterPane('view')" class="py-2 rounded-md text-xs font-bold">閲覧</button>
+            <button type="button" id="rosterPaneAdminBtn" onclick="setRosterPane('admin')" class="py-2 rounded-md text-xs font-bold">管理者</button>
+          </div>
+          <div id="mi-roster-admin" class="hidden"></div>
           <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div>
@@ -372,13 +569,8 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
         </div>
 
         <div id="ocrUnlockedView" class="hidden space-y-4">
-          <!-- OCRモード切替 -->
-          <div id="ocrModeSwitchBar" class="bg-white rounded-lg border border-[#E5DED4] p-2 grid grid-cols-2 gap-1.5">
-            <button type="button" id="swRaidBtn" onclick="setOcrMode('raid')" class="py-2 rounded-md text-xs font-bold bg-[#231F1E] text-white">魔物襲来（デフォルト）</button>
-            <button type="button" id="swExpBtn" onclick="setOcrMode('expedition')" class="py-2 rounded-md text-xs font-bold bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]">クラン遠征（PvP）</button>
-          </div>
-
-          <!-- 魔物襲来OCR -->
+          <!-- 魔物襲来OCR（廃止・非表示） -->
+          <div id="legacyRaidOcr" class="hidden">
           <div id="raidOcrCard" class="bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
             <div class="flex items-center justify-between border-b border-[#F0EAE0] pb-2">
               <h2 class="font-bold text-sm">魔物襲来 スクショ一括読み取り</h2>
@@ -426,8 +618,10 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
             <button type="button" onclick="commitOcrRecords()" class="w-full py-2.5 rounded-md bg-[#4E7A56] text-white font-bold text-xs">この内容で保存する</button>
           </div>
 
+          </div>
+
           <!-- クラン遠征OCR（最大18枚・自軍敵軍混在・敵のみ後付け対応） -->
-          <div id="expOcrPanel" class="hidden bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
+          <div id="expOcrPanel" class="bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
             <div>
               <h3 class="font-bold text-xs">クラン遠征（PvP）スクショ一括登録（最大18枚）</h3>
               <p class="text-[11px] text-[#6E6762] mt-0.5">自軍・敵軍のスクショを混ぜて投入OK。過去データへ敵スクショだけ後から追加も自動紐づけされます。</p>
@@ -603,11 +797,11 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
       <div id="bottomNavGrid" class="max-w-xl md:max-w-3xl mx-auto grid grid-cols-6 py-1.5">
         <button type="button" onclick="switchTab('ranking', true)" id="nav-ranking" class="nav-btn flex flex-col items-center py-1 text-[#1E5A8C]">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-          <span class="text-[10px] font-bold mt-1">ランキング</span>
+          <span class="text-[10px] font-bold mt-1">魔物襲来</span>
         </button>
-        <button type="button" onclick="switchTab('personal', true)" id="nav-personal" class="nav-btn flex flex-col items-center py-1 text-[#6E6762]">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18m-2-12-5 5-4-4-3 3"/></svg>
-          <span class="text-[10px] font-medium mt-1">個人分析</span>
+        <button type="button" onclick="switchTab('tip', true)" id="nav-tip" class="nav-btn flex flex-col items-center py-1 text-[#6E6762]">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.6-1 1.4-2.5 1.8-2.5.8-2.5 1.8 1 1.6 2.5 1.6 2.5-.5 2.5-1.5"/></svg>
+          <span class="text-[10px] font-medium mt-1">チップ寄贈</span>
         </button>
         <button type="button" onclick="switchTab('roster', true)" id="nav-roster" class="nav-btn flex flex-col items-center py-1 text-[#6E6762]">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -745,6 +939,29 @@ let currentRole = "member"; // "admin" | "member" | "guest" | "tier_guest"
 let isGuestMode = false;
 let isTierGuestMode = false;
 let isAdminAuthenticated = sessionStorage.getItem("nekopirate_admin_auth") === "true";
+let rosterPane = "view";
+window.__siteIsAdmin = () => isAdminAuthenticated;
+function rosterAdminUI() { return isAdminAuthenticated && rosterPane === "admin"; }
+function setRosterPane(p) {
+  rosterPane = (p === "admin" && isAdminAuthenticated) ? "admin" : "view";
+  syncRosterPane();
+  renderRoster();
+}
+function syncRosterPane() {
+  if (!isAdminAuthenticated) rosterPane = "view";
+  const act = "py-2 rounded-md text-xs font-bold bg-[#231F1E] text-white", idle = "py-2 rounded-md text-xs font-bold bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]";
+  const bar = document.getElementById("rosterPaneBar");
+  if (!bar) return;
+  bar.classList.toggle("hidden", !isAdminAuthenticated);
+  document.getElementById("rosterPaneViewBtn").className = rosterPane === "view" ? act : idle;
+  document.getElementById("rosterPaneAdminBtn").className = rosterPane === "admin" ? act : idle;
+  document.getElementById("mi-roster-admin").classList.toggle("hidden", !rosterAdminUI());
+  document.getElementById("rosterAdminAddBox").classList.toggle("hidden", !rosterAdminUI());
+}
+function openMiPersonal() {
+  switchTab("ranking", true);
+  if (window.miApi) window.miApi.openPersonal();
+}
 let adminPassToken = sessionStorage.getItem("nekopirate_admin_token") || sessionStorage.getItem("nekopirate_admin_pass_tmp") || "";
 
 let records = [];
@@ -1218,7 +1435,6 @@ function applyGuestMode(tierOnly) {
     navGrid.classList.remove("grid-cols-6"); navGrid.classList.add("grid-cols-5");
   }
   document.getElementById("tab-ranking").classList.add("guest-ranking-sec");
-  document.getElementById("personalRealContent").classList.add("hidden");
   document.getElementById("rosterRealContent").classList.add("hidden");
   renderGuestDummyViews();
 }
@@ -1266,11 +1482,6 @@ function _legacyRenderGuestDummyExpedition() {
     '</div>';
 }
 function renderGuestDummyViews() {
-  const pBox = document.getElementById("guestDummyPersonalBox");
-  pBox.classList.remove("hidden");
-  pBox.innerHTML =
-    '<div class="rounded-lg border border-[#F2D3D6] bg-[#EAF3FB] p-3.5 text-xs"><div class="font-bold text-[#1E5A8C]">サンプルプレビュー（正式加入で解放）</div><p class="text-[11px] mt-1">正式メンバーになると、あなたの曜日別ダメージ推移・得意曜日分析・履歴がすべて自動で見られます。</p></div>' +
-    '<div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-2 text-xs"><div class="font-bold">ねこ見本A（サンプル）</div><div class="grid grid-cols-2 gap-2"><div class="p-2.5 bg-[#F3F6F9] rounded">自己ベスト: <strong>48.20T</strong></div><div class="p-2.5 bg-[#F3F6F9] rounded">得意: <strong class="text-[#1E5A8C]">木曜 (132%)</strong></div></div></div>';
   const rBox = document.getElementById("guestDummyRosterBox");
   rBox.classList.remove("hidden");
   rBox.innerHTML =
@@ -1286,16 +1497,15 @@ function switchTab(tab, fromNav) {
   document.body.classList.toggle("exp-wide", tab === "expedition");
   if (isGuestMode) {
     if (tab === "wiki" && !isTierGuestMode) return;
-    if ((tab === "personal" || tab === "roster" || tab === "expedition") && !fromNav) return;
+    if ((tab === "tip" || tab === "roster" || tab === "expedition") && !fromNav) return;
   }
   closeWikiDrawer();
-  ["ranking","personal","roster","expedition","upload","wiki"].forEach(t => {
+  ["ranking","tip","roster","expedition","upload","wiki"].forEach(t => {
     document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tab);
     const b = document.getElementById(`nav-${t}`);
     if (b) { b.classList.toggle("text-[#1E5A8C]", t === tab); b.classList.toggle("text-[#6E6762]", t !== tab); }
   });
   if (tab === "ranking") renderRanking();
-  if (tab === "personal" && !isGuestMode) { populateMemberSelect(); renderPersonal(); }
   if (tab === "roster" && !isGuestMode) renderRoster();
   if (tab === "expedition") { if (isGuestMode) renderGuestDummyExpedition(); else renderExpeditionMain(); }
   if (tab === "upload") { renderAliasRows(); renderDataManager(); }
@@ -1349,13 +1559,16 @@ function updateAdminUI() {
   txt.textContent = isAdminAuthenticated ? "管理者" : "閲覧モード";
   document.getElementById("ocrLockedView").classList.toggle("hidden", isAdminAuthenticated);
   document.getElementById("ocrUnlockedView").classList.toggle("hidden", !isAdminAuthenticated);
-  ["addWikiPageBtn","wikiDrawerFooter","editWikiBtn","rankingManageShortcut","rosterAdminAddBox"].forEach(id => {
+  ["addWikiPageBtn","wikiDrawerFooter","editWikiBtn","rankingManageShortcut"].forEach(id => {
     document.getElementById(id).classList.toggle("hidden", !isAdminAuthenticated);
   });
   const gBtn = document.getElementById("wikiTopGuideBtn");
   gBtn.classList.toggle("hidden", !isAdminAuthenticated); gBtn.classList.toggle("inline-flex", isAdminAuthenticated);
   document.getElementById("editBossBtn").classList.toggle("hidden", !isAdminAuthenticated || selectedDay === "総合");
   if (!isAdminAuthenticated) cancelWikiEdit();
+  syncRosterPane();
+  if (typeof renderRoster === "function" && !isGuestMode) { try { renderRoster(); } catch (e) {} }
+  if (window.miApi) window.miApi.syncAdmin();
 }
 
 /* --- 共通リフレッシュ --- */
@@ -1370,7 +1583,7 @@ function refreshAllViews() {
   syncRosterMembers();
   renderRanking();
   if (!isGuestMode) {
-    populateMemberSelect(); renderPersonal(); renderRoster(); renderDataManager(); renderWiki();
+    renderRoster(); renderDataManager(); renderWiki();
     if (!document.getElementById("tab-expedition").classList.contains("hidden")) renderExpeditionMain();
     if (!document.getElementById("tab-wiki").classList.contains("hidden") && wikiSubTab === "tier") renderSkillTier();
   }
@@ -1548,77 +1761,15 @@ function renderRanking() {
     </div>`;
   }).join("");
   if (isGuestMode && ranked.length > 10) {
-    html += `<div style="position:relative;margin-top:-56px;padding:40px 16px 18px;text-align:center;background:linear-gradient(to bottom,rgba(255,255,255,0),rgba(255,255,255,.94) 45%,#fff);"><div class="text-xs font-bold">11位以降は正式加入で閲覧できます</div><p class="text-[11px] text-[#6E6762] mt-1">正式メンバーになると全順位・個人分析・名簿・遠征・攻略Wikiが解放されます。</p></div>`;
+    html += `<div style="position:relative;margin-top:-56px;padding:40px 16px 18px;text-align:center;background:linear-gradient(to bottom,rgba(255,255,255,0),rgba(255,255,255,.94) 45%,#fff);"><div class="text-xs font-bold">11位以降は正式加入で閲覧できます</div><p class="text-[11px] text-[#6E6762] mt-1">正式メンバーになると全順位・チップ寄贈・名簿・遠征・攻略Wikiが解放されます。</p></div>`;
   }
   listEl.innerHTML = html;
 }
 
 /* =====================================================================
-   タブ2：個人分析（魔物襲来）
+   タブ2：チップ寄贈（個人分析は廃止）
    ===================================================================== */
-function populateMemberSelect() {
-  const sel = document.getElementById("memberSelect"), cur = sel.value;
-  const members = Array.from(new Set(records.map(r=>r.player))).filter(m=>!isPlayerHidden(m))
-    .sort((a,b)=>a===CLAN_CONFIG.leaderName?-1:b===CLAN_CONFIG.leaderName?1:a.localeCompare(b,"ja"));
-  sel.innerHTML = members.map(m=>`<option value="${esc(m)}">${esc(m)}${m===CLAN_CONFIG.leaderName?'（リーダー）':''}</option>`).join("");
-  if (cur && members.includes(cur)) sel.value = cur;
-  else if (members.includes(CLAN_CONFIG.leaderName)) sel.value = CLAN_CONFIG.leaderName;
-}
-function renderPersonal() {
-  const target = document.getElementById("memberSelect").value;
-  if (!target) return;
-  const vis = records.filter(r=>!isPlayerHidden(r.player));
-  const cAvg = {}, pAvg = {};
-  DAYS_ORDER.forEach(d => {
-    const dr = vis.filter(r=>r.day===d);
-    if (!dr.length) { cAvg[d]=0; pAvg[d]=0; return; }
-    const bm = {};
-    dr.forEach(r => { (bm[r.player]=bm[r.player]||[]).push(parseNum(r.damageStr)); });
-    const mAvgs = Object.values(bm).map(a=>a.reduce((x,y)=>x+y,0)/a.length);
-    cAvg[d] = mAvgs.reduce((x,y)=>x+y,0)/mAvgs.length;
-    pAvg[d] = bm[target] ? bm[target].reduce((x,y)=>x+y,0)/bm[target].length : 0;
-  });
-  const valid = DAYS_ORDER.filter(d=>cAvg[d]>0 && pAvg[d]>0);
-  const ratios = {}; valid.forEach(d=>ratios[d]=pAvg[d]/cAvg[d]);
-  const meanR = valid.length ? valid.reduce((a,d)=>a+ratios[d],0)/valid.length : 1;
-  const idxArr = DAYS_ORDER.map(d=>ratios[d]?Math.round((ratios[d]/meanR)*100):0);
-  if (valid.length) {
-    let best=valid[0], weak=valid[0];
-    valid.forEach(d => { if (ratios[d]>ratios[best]) best=d; if (ratios[d]<ratios[weak]) weak=d; });
-    const bi = Math.round((ratios[best]/meanR)*100), wi = Math.round((ratios[weak]/meanR)*100);
-    document.getElementById("bestRelativeDay").textContent = `${best}曜日（${bi}%）`;
-    document.getElementById("bestRelativeSub").textContent = `全体傾向より +${Math.max(0,bi-100)}%`;
-    document.getElementById("weakRelativeDay").textContent = `${weak}曜日（${wi}%）`;
-    document.getElementById("weakRelativeSub").textContent = `全体傾向比 ${wi-100}%`;
-  }
-  if (typeof Chart !== "undefined") {
-    if (relativeChartInstance) relativeChartInstance.destroy();
-    relativeChartInstance = new Chart(document.getElementById("relativeDayChart").getContext("2d"), {
-      type:"bar", data:{ labels:DAYS_ORDER, datasets:[{ data:idxArr, backgroundColor:idxArr.map(v=>v>=105?"#1E5A8C":v>=95?"#D49B9F":"#8FA5B8"), borderRadius:4 }] },
-      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false} }, scales:{ y:{ beginAtZero:true, suggestedMax:130, ticks:{callback:v=>v+"%"}, grid:{color:"#F0EAE0"} }, x:{grid:{display:false}} } }
-    });
-  }
-  const df = document.getElementById("historyDayFilter").value;
-  const pRecs = vis.filter(r=>r.player===target && (df==="ALL"||r.day===df)).sort((a,b)=>a.date.localeCompare(b.date));
-  if (typeof Chart !== "undefined") {
-    if (historyChartInstance) historyChartInstance.destroy();
-    historyChartInstance = new Chart(document.getElementById("historyLineChart").getContext("2d"), {
-      type:"line", data:{ labels:pRecs.map(r=>`${r.date.slice(5)}(${r.day})`), datasets:[{ data:pRecs.map(r=>parseNum(r.damageStr)), borderColor:"#1E5A8C", backgroundColor:"rgba(214,76,88,.08)", fill:true, tension:.2, pointRadius:3.5 }] },
-      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>fmtNum(c.raw)}} }, scales:{ y:{ ticks:{callback:v=>fmtNum(v)}, grid:{color:"#F0EAE0"} }, x:{grid:{display:false}} } }
-    });
-  }
-  document.getElementById("personalHistoryList").innerHTML = pRecs.length ? [...pRecs].reverse().map(r=>
-    `<div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"><div><span class="num">${r.date}</span> <span class="text-[#6E6762]">(${r.day})</span></div><div class="flex items-center gap-1.5 shrink-0">${isAdminAuthenticated?`<input type="text" value="${esc(r.damageStr)}" onchange="updateRecordDamage('${r.id}',this.value)" class="w-20 text-right font-bold num text-xs border border-[#D8CFC2] rounded px-1.5 py-1 bg-[#F3F6F9]"><button type="button" onclick="deleteRecord('${r.id}')" class="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-700 font-bold text-[11px]">削除</button>`:`<span class="font-bold text-sm num">${fmtNum(parseNum(r.damageStr))}</span>`}</div></div>`
-  ).join("") : `<div class="p-4 text-center text-xs text-[#6E6762]">該当する履歴がありません。</div>`;
-}
-function openMemberAnalysis(encName) {
-  if (isGuestMode) return;
-  const n = decodeURIComponent(encName);
-  populateMemberSelect();
-  const sel = document.getElementById("memberSelect");
-  if (Array.from(sel.options).some(o=>o.value===n)) sel.value = n;
-  switchTab("personal", true);
-}
+function openMemberAnalysis(encName) { /* 個人分析ページは廃止 */ }
 
 /* =====================================================================
    タブ3：クラン名簿
@@ -1641,7 +1792,7 @@ function renderRoster() {
   const alertBox = document.getElementById("rosterInactiveAlert");
   if (alertBox) {
     const inactiveList = vis.filter(m => m.gapDays >= 3);
-    if (isAdminAuthenticated && inactiveList.length) {
+    if (rosterAdminUI() && inactiveList.length) {
       alertBox.classList.remove("hidden");
       alertBox.innerHTML = `<div class="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
         <div class="font-bold flex items-center justify-between gap-2">
@@ -1662,10 +1813,10 @@ function renderRoster() {
   else if (sortMode==="countDesc") vis.sort((a,b)=>b.count-a.count);
   else vis.sort((a,b)=>(b.latestDate==="-"?"":b.latestDate).localeCompare(a.latestDate==="-"?"":a.latestDate));
 
-  const canReorder = isAdminAuthenticated && sortMode==="custom";
+  const canReorder = rosterAdminUI() && sortMode==="custom";
   document.getElementById("rosterList").innerHTML = vis.length ? vis.map((m,i) => {
     const encN = encodeURIComponent(m.name);
-    const showWarn = isAdminAuthenticated && m.gapDays >= 3;
+    const showWarn = rosterAdminUI() && m.gapDays >= 3;
     const isSevere = m.gapDays >= 7 || m.count === 0;
     const warnBadge = showWarn
       ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${isSevere?'bg-red-50 text-red-700 border-red-200':'bg-amber-50 text-amber-800 border-amber-200'}">⚠ ${m.count===0?'スコア未登録':`${m.gapDays}日未登録`}</span>`
@@ -1681,20 +1832,20 @@ function renderRoster() {
             ${warnBadge}
           </div>
           <div class="text-[11px] text-[#6E6762] mt-0.5 num">総合ベスト: <strong class="text-[#231F1E]">${fmtNum(m.totalBest)}</strong> ／ ${m.count}回 ／ 最終: ${m.latestDate}</div>
-          ${m.note&&!isAdminAuthenticated?`<div class="text-[11px] text-[#6E6762] mt-1 bg-[#F3F6F9] px-2 py-1 rounded border border-[#F0EAE0]">${esc(m.note)}</div>`:''}
-          ${isAdminAuthenticated?`<div class="mt-2 flex gap-1.5"><input type="text" value="${esc(m.role)}" onchange="updateRosterProfile('${encN}','role',this.value)" placeholder="役職" class="w-20 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white"><input type="text" value="${esc(m.note)}" onchange="updateRosterProfile('${encN}','note',this.value)" placeholder="メモ" class="flex-1 min-w-0 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white"></div>`:''}
+          ${m.note&&!rosterAdminUI()?`<div class="text-[11px] text-[#6E6762] mt-1 bg-[#F3F6F9] px-2 py-1 rounded border border-[#F0EAE0]">${esc(m.note)}</div>`:''}
+          ${rosterAdminUI()?`<div class="mt-2 flex gap-1.5"><input type="text" value="${esc(m.role)}" onchange="updateRosterProfile('${encN}','role',this.value)" placeholder="役職" class="w-20 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white"><input type="text" value="${esc(m.note)}" onchange="updateRosterProfile('${encN}','note',this.value)" placeholder="メモ" class="flex-1 min-w-0 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white"></div>`:''}
         </div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         ${canReorder?`<button type="button" onclick="moveRosterMember('${encN}',-1)" ${i===0?'disabled':''} class="w-6 h-6 rounded border border-[#E5DED4] bg-[#F3F6F9] text-xs font-bold disabled:opacity-30">↑</button><button type="button" onclick="moveRosterMember('${encN}',1)" ${i===vis.length-1?'disabled':''} class="w-6 h-6 rounded border border-[#E5DED4] bg-[#F3F6F9] text-xs font-bold disabled:opacity-30">↓</button>`:''}
-        ${isAdminAuthenticated?`<button type="button" onclick="hideRosterMember('${encN}')" class="px-2 h-6 rounded border border-[#E5DED4] bg-[#F3F6F9] text-[10px] font-bold text-[#6E6762]">非表示</button>`:''}
-        ${isAdminAuthenticated&&m.count===0?`<button type="button" onclick="removeRosterMember('${encN}')" class="w-6 h-6 rounded border border-red-200 bg-red-50 text-red-700 text-[11px] font-bold">✕</button>`:''}
+        ${rosterAdminUI()?`<button type="button" onclick="hideRosterMember('${encN}')" class="px-2 h-6 rounded border border-[#E5DED4] bg-[#F3F6F9] text-[10px] font-bold text-[#6E6762]">非表示</button>`:''}
+        ${rosterAdminUI()&&m.count===0?`<button type="button" onclick="removeRosterMember('${encN}')" class="w-6 h-6 rounded border border-red-200 bg-red-50 text-red-700 text-[11px] font-bold">✕</button>`:''}
       </div>
     </div>`;
   }).join("") : `<div class="p-6 text-center text-xs text-[#6E6762]">表示中のメンバーはいません。</div>`;
 
   const hc = document.getElementById("hiddenRosterCard");
-  if (isAdminAuthenticated && hid.length) {
+  if (rosterAdminUI() && hid.length) {
     hc.classList.remove("hidden");
     document.getElementById("hiddenRosterCount").textContent = `${hid.length}名`;
     document.getElementById("hiddenRosterList").innerHTML = hid.map(m =>
@@ -2675,10 +2826,9 @@ async function saveExpMasters() {
 function setOcrMode(mode) {
   ocrMode = mode;
   const act = "py-2 rounded-md text-xs font-bold bg-[#231F1E] text-white", idle = "py-2 rounded-md text-xs font-bold bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]";
-  document.getElementById("swRaidBtn").className = mode==="raid"?act:idle;
-  document.getElementById("swExpBtn").className = mode==="expedition"?act:idle;
-  document.getElementById("raidOcrCard").classList.toggle("hidden", mode==="expedition");
-  document.getElementById("expOcrPanel").classList.toggle("hidden", mode!=="expedition");
+  /* 魔物襲来OCRは廃止：常にクラン遠征OCRのみ表示 */
+  ocrMode = "expedition";
+  document.getElementById("expOcrPanel").classList.remove("hidden");
 }
 function handleExpFilesSelected(e) {
   const incoming = Array.from(e.target.files || []);
@@ -7016,6 +7166,2494 @@ window.addEventListener("DOMContentLoaded", () => {
   renderDayTabs();
   loadStateFromServer();
 });
+</script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
+  import {
+    getFirestore, doc, setDoc, deleteDoc, getDoc, getDocs, collection, onSnapshot
+  } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBCBvYwXTGGAGw40lrq0-QBLN_Bm8eqRL4",
+    authDomain: "clan-ranking2.firebaseapp.com",
+    projectId: "clan-ranking2",
+    storageBucket: "clan-ranking2.firebasestorage.app",
+    messagingSenderId: "923540563759",
+    appId: "1:923540563759:web:b056c5bbb3cd1b1de2a3da"
+  };
+  const fbApp = initializeApp(firebaseConfig);
+  const db = getFirestore(fbApp);
+
+  // All shared data lives under a single collection "clanRanking".
+  // Entries (member/clan) used to live as one big array in a single document,
+  // but that runs into Firestore's 1MB-per-document ceiling as clan count and
+  // history grow. They're now sharded by month ("YYYY-MM") into subcollections,
+  // so each document only ever holds one month's worth of entries.
+  const COLLECTION = 'clanRanking';
+  const memberEntriesLegacyRef = doc(db, COLLECTION, 'memberEntries'); // pre-sharding storage, kept only for one-time migration
+  const clanEntriesLegacyRef   = doc(db, COLLECTION, 'clanEntries');   // pre-sharding storage, kept only for one-time migration
+  const memberMonthsCol = collection(db, COLLECTION, 'memberEntries', 'months');
+  const clanMonthsCol   = collection(db, COLLECTION, 'clanEntries', 'months');
+  const settingsRef      = doc(db, COLLECTION, 'settings');
+  const personalRef      = doc(db, COLLECTION, 'personal');
+
+(function(){
+  const WEEKDAYS = ['月','火','水','木','金','土','日'];
+  const BOSS_MAP = {'月':'墓守り','火':'ファイアドラゴン','水':'バルログ','木':'メデューサ','金':'ストーンマン','土':'一つ目の魔道士','日':'鎌の魔道士'};
+  const LINE_COLORS = ['#1E7F70','#C9961A','#D0454A','#6F5FD0','#3E9F58','#D17A2E','#2F7FC0','#A89B1E'];
+  const DEFAULT_SETTINGS = {password:'pass111', clanName:'', members:[], clans:[], homeClan:'', visibility:{}, nameHistory:{internal:{}, cross:{}}, ownerMemberName:'えいせい'};
+  const UNRANKED_MIN = 16; // 通常は15位までしか記録しないため、ランク外は16位として扱う（Tを超えた16位以降が記録されている日は、その次点まで繰り下げる）
+  const PRESET_CLAN_ORDER = ['魔導特務隊','最狂会','IgnisFloris','ポケポケ会','PopoWarren','やまだ家','ねこ海賊団','たまねぎ班','アチャ伝','天狼の戦弓団','猫の旅'];
+
+  let memberEntries = []; // {id,date,name,scoreRaw,scoreNum}
+  let clanEntries = [];   // {id,date,name,scoreRaw,scoreNum}
+  let memberKnownMonths = new Set(); // which "YYYY-MM" shard docs currently exist in Firestore
+  let clanKnownMonths = new Set();
+  let settings = {...DEFAULT_SETTINGS};
+  let personalData = {password:'private123', list:[], raids:[]}; // raids: {id,date,totalRaw,totalNum,raid1Raw,raid1Num}
+  let toastMsg = null;
+  let toastTimer = null;
+
+  let loadedMembers = false, loadedClans = false, loadedSettings = false, loadedPersonal = false;
+
+  function freshScoped(){ return {rankDate:null, trendNames:[], manageFilter:[], manageDateRangeStart:null, manageDateRangeEnd:null, manageSortKey:'date', manageSortDir:'desc', bulkDate: yesterdayStr(), registerMode:'paste', pasteDate:null, tableSub:'avgRank', tableGroup:'avg', tableWeekday:'月', tableRangeStart:null, tableRangeEnd:null, calOpenField:null, calViewMonth:null, graphMode:'weekday', graphMetric:'rank', graphBoss:'月', graphRangeStart:null, graphRangeEnd:null, manualExtraRows:0, manualDraft:{}}; }
+
+  const DEFAULT_COLLAPSE_OPEN = {
+    clanSettings:false, roster_internal:false, roster_cross:false, bulkRegister:true,
+    csvImport:false, csvExport:false, dataManage:false
+  };
+
+  let state = {
+    scope:'internal', // 'internal' | 'cross'
+    tab:'ranking',
+    adminLoggedIn:false,
+    adminErr:false,
+    personalLoggedIn:false,
+    personalErr:false,
+    personalTab:'log', // 'log' | 'table' | 'graph'
+    personalGraphMetric:'total', // 'total' | 'each'
+    personalGraphWeekdays:[], // empty = all weekdays
+    personalGraphRangeStart:null,
+    personalGraphRangeEnd:null,
+    personalRaidDate:null,
+    personalRaidSort:'date_desc', // 'date_desc' | 'date_asc' | 'score_desc' | 'score_asc'
+    personalCal:{calOpenField:null, calViewMonth:null},
+    collapse:{},
+    modal:null, // {scope, name} | null
+    scopeData:{ internal: freshScoped(), cross: freshScoped() }
+  };
+
+  function isPanelOpen(key){
+    if(!(key in state.collapse)) state.collapse[key] = DEFAULT_COLLAPSE_OPEN[key] || false;
+    return state.collapse[key];
+  }
+  function collapsiblePanel(key, title, bodyHtml){
+    const open = isPanelOpen(key);
+    return `<div class="mi-panel mi-collapsible">
+      <div class="mi-panel-title mi-collapse-toggle" data-action="toggleCollapse" data-val="${key}">
+        <span>${title}</span><span class="mi-chevron">${open?'▾':'▸'}</span>
+      </div>
+      ${open ? `<div class="mi-collapse-body">${bodyHtml}</div>` : ''}
+    </div>`;
+  }
+
+  const app = document.getElementById('mi-app');
+  const rosterHost = document.getElementById('mi-roster-admin');
+  let memberUpdatedAt = null;
+  let clanUpdatedAt = null;
+
+  // ---------- Firestore storage ----------
+  // Real-time listeners keep every open browser in sync automatically.
+  function normalizeEntries(list, fallbackKeys){
+    return (list||[]).map(e=>{
+      let name = e.name;
+      if(!name){ for(const k of fallbackKeys){ if(e[k]){ name = e[k]; break; } } }
+      return {...e, name: name || ''};
+    });
+  }
+
+  // Which "YYYY-MM" shard a given entry's date belongs to. Entries with a
+  // missing/malformed date (shouldn't normally happen) fall into a catch-all
+  // bucket so they're never silently dropped.
+  function monthKeyOf(dateStr){
+    return (dateStr && dateStr.length>=7) ? dateStr.slice(0,7) : '不明';
+  }
+  function groupEntriesByMonth(list){
+    const map = new Map();
+    (list||[]).forEach(e=>{
+      const key = monthKeyOf(e.date);
+      if(!map.has(key)) map.set(key, []);
+      map.get(key).push(e);
+    });
+    return map;
+  }
+
+  // One-time migration: if old-style single-document data exists and no
+  // monthly shards have been written yet, split it into monthly shards and
+  // clear the legacy document. Safe to call every load — it's a no-op once
+  // migrated. If two clients happen to race on this, they just re-write the
+  // same monthly data, which is harmless.
+  async function migrateLegacyIfNeeded(legacyRef, monthsCol, label){
+    try{
+      const legacySnap = await getDoc(legacyRef);
+      if(!legacySnap.exists()) return;
+      const legacyData = legacySnap.data();
+      const legacyList = legacyData.list;
+      if(!legacyList || !legacyList.length) return;
+      const existingMonths = await getDocs(monthsCol);
+      if(!existingMonths.empty) return; // already sharded
+      const grouped = groupEntriesByMonth(legacyList);
+      for(const [monthKey, entries] of grouped){
+        await setDoc(doc(monthsCol, monthKey), {list: entries, updatedAt: legacyData.updatedAt || todayStr()});
+      }
+      await setDoc(legacyRef, {list: [], migratedAt: todayStr()});
+    }catch(e){ console.error(`${label} migration failed`, e); }
+  }
+
+  function startListeners(){
+    onSnapshot(memberMonthsCol, snap=>{
+      let merged = [], latestUpdatedAt = null;
+      const monthKeys = new Set();
+      snap.forEach(d=>{
+        monthKeys.add(d.id);
+        const data = d.data();
+        merged = merged.concat(normalizeEntries(data.list, ['member','clan']));
+        if(data.updatedAt && (!latestUpdatedAt || data.updatedAt>latestUpdatedAt)) latestUpdatedAt = data.updatedAt;
+      });
+      memberEntries = merged;
+      memberKnownMonths = monthKeys;
+      memberUpdatedAt = latestUpdatedAt;
+      loadedMembers = true;
+      render();
+    }, err=>{ console.error(err); showToast('データ取得に失敗しました'); });
+
+    onSnapshot(clanMonthsCol, snap=>{
+      let merged = [], latestUpdatedAt = null;
+      const monthKeys = new Set();
+      snap.forEach(d=>{
+        monthKeys.add(d.id);
+        const data = d.data();
+        merged = merged.concat(normalizeEntries(data.list, ['clan']));
+        if(data.updatedAt && (!latestUpdatedAt || data.updatedAt>latestUpdatedAt)) latestUpdatedAt = data.updatedAt;
+      });
+      clanEntries = merged;
+      clanKnownMonths = monthKeys;
+      clanUpdatedAt = latestUpdatedAt;
+      loadedClans = true;
+      render();
+    }, err=>{ console.error(err); showToast('データ取得に失敗しました'); });
+
+    onSnapshot(settingsRef, snap=>{
+      settings = snap.exists() ? Object.assign({}, DEFAULT_SETTINGS, snap.data()) : {...DEFAULT_SETTINGS};
+      loadedSettings = true;
+      render();
+    }, err=>{ console.error(err); showToast('設定の取得に失敗しました'); });
+
+    onSnapshot(personalRef, snap=>{
+      personalData = snap.exists() ? Object.assign({password:'private123', list:[], raids:[]}, snap.data()) : {password:'private123', list:[], raids:[]};
+      loadedPersonal = true;
+      render();
+    }, err=>{ console.error(err); showToast('個人記録の取得に失敗しました'); });
+
+    migrateLegacyIfNeeded(memberEntriesLegacyRef, memberMonthsCol, 'memberEntries');
+    migrateLegacyIfNeeded(clanEntriesLegacyRef, clanMonthsCol, 'clanEntries');
+  }
+
+  // Writes the current in-memory entry list back to Firestore as one
+  // document per month ("YYYY-MM"), instead of one giant document. Any
+  // month that no longer has entries (e.g. after a bulk delete) has its
+  // shard document removed so stale empty docs don't pile up.
+  async function saveMonthlyEntries(monthsCol, knownMonths, list){
+    try{
+      const grouped = groupEntriesByMonth(list);
+      const newKeys = new Set(grouped.keys());
+      const writes = [];
+      for(const [monthKey, entries] of grouped){
+        writes.push(setDoc(doc(monthsCol, monthKey), {list: entries, updatedAt: todayStr()}));
+      }
+      for(const oldKey of knownMonths){
+        if(!newKeys.has(oldKey)) writes.push(deleteDoc(doc(monthsCol, oldKey)));
+      }
+      await Promise.all(writes);
+      knownMonths.clear();
+      newKeys.forEach(k=>knownMonths.add(k));
+    }catch(e){ console.error(e); showToast('保存に失敗しました'); }
+  }
+  async function saveMemberEntries(){ return saveMonthlyEntries(memberMonthsCol, memberKnownMonths, memberEntries); }
+  async function saveClanEntries(){ return saveMonthlyEntries(clanMonthsCol, clanKnownMonths, clanEntries); }
+  async function saveSettings(){
+    try{ await setDoc(settingsRef, settings); }
+    catch(e){ console.error(e); showToast('保存に失敗しました'); }
+  }
+  async function savePersonalData(){
+    try{ await setDoc(personalRef, personalData); }
+    catch(e){ console.error(e); showToast('保存に失敗しました'); }
+  }
+  // When the clan-internal record being saved belongs to the site owner
+  // (settings.ownerMemberName), mirror the daily total into the private
+  // personal raid log too, so it doesn't have to be entered twice. Any
+  // raid1 breakdown already stored personally is left untouched.
+  async function syncToPersonalIfOwner(scope, name, date, scoreRaw, scoreNum){
+    if(scope!=='internal' || !settings.ownerMemberName || name!==settings.ownerMemberName) return;
+    if(scoreNum==null) return;
+    if(!personalData.raids) personalData.raids = [];
+    const idx = personalData.raids.findIndex(r=>r.date===date);
+    if(idx>=0){
+      personalData.raids[idx] = {...personalData.raids[idx], totalRaw: scoreRaw, totalNum: scoreNum};
+    } else {
+      personalData.raids.push({id: uid(), date, totalRaw: scoreRaw, totalNum: scoreNum, raid1Raw:'', raid1Num:null});
+    }
+    await savePersonalData();
+  }
+
+
+  function getEntries(scope){ return scope==='internal' ? memberEntries : clanEntries; }
+  function setEntries(scope, arr){ if(scope==='internal') memberEntries = arr; else clanEntries = arr; }
+  async function persistEntries(scope){ return scope==='internal' ? saveMemberEntries() : saveClanEntries(); }
+  function scopeRosterKey(scope){ return scope==='internal' ? 'members' : 'clans'; }
+  function scopeRoster(scope){
+    const fromSettings = settings[scopeRosterKey(scope)] || [];
+    if(fromSettings.length) return fromSettings;
+    return [...new Set(getEntries(scope).map(e=>e.name))].sort();
+  }
+  // Preserves the admin-defined roster order (settings.members / settings.clans),
+  // appending any names only found in entries (e.g. legacy data) alphabetically at the end.
+  function scopeAllKnown(scope){
+    const roster = settings[scopeRosterKey(scope)] || [];
+    const extra = [...new Set(getEntries(scope).map(e=>e.name))].filter(n=>!roster.includes(n)).sort();
+    return [...roster, ...extra];
+  }
+  // Visibility: settings.visibility[scope] is an array of names to show.
+  // If undefined for that scope, everything is visible (default / backward compatible).
+  function isNameVisible(scope, name){
+    const vis = settings.visibility && settings.visibility[scope];
+    if(!vis) return true;
+    return vis.includes(name);
+  }
+  function getVisibleRoster(scope){
+    // Once an explicit roster has been set up (settings.members / settings.clans),
+    // use ONLY that list for candidate dropdowns (registration, graph, ranking).
+    // Otherwise a name that only ever appears in raw entries — e.g. a clan name
+    // pasted into the wrong tab by mistake, or someone removed from the roster
+    // but with old score history — would keep reappearing as a selectable
+    // candidate forever, with no way to get rid of it from the roster panel
+    // (since it was never actually in the roster list to begin with).
+    // Fall back to the entries-derived list only when no roster has been
+    // configured yet, to preserve behavior for brand-new/legacy data.
+    const explicit = settings[scopeRosterKey(scope)] || [];
+    const base = explicit.length ? explicit : scopeAllKnown(scope);
+    return base.filter(n=>isNameVisible(scope, n));
+  }
+  // 改名前の名前（旧名）を、現在の名前に読み替える。
+  // settings.nameHistory[scope][現在の名前] = [旧名, ...] に残っている旧名のみが対象。
+  // 管理画面で「×」を押して外した旧名は読み替えされず、別の人（新規）として扱われる。
+  function getFormerNames(scope, name){
+    const h = settings.nameHistory && settings.nameHistory[scope];
+    return (h && Array.isArray(h[name])) ? h[name] : [];
+  }
+  function resolveName(scope, name){
+    const n = String(name==null ? '' : name).trim();
+    if(!n) return n;
+    const roster = settings[scopeRosterKey(scope)] || [];
+    if(roster.includes(n)) return n; // 現在の名前として登録済みならそのまま
+    for(const cur of roster){
+      if(getFormerNames(scope, cur).includes(n)) return cur;
+    }
+    return n;
+  }
+  function findCurrentNameOfFormer(scope, name){
+    const r = resolveName(scope, name);
+    return r!==name ? r : null;
+  }
+  function scopeLabel(scope){ return scope==='internal' ? {title:'メンバー', add:'メンバー名', panel:'メンバー管理'} : {title:'クラン', add:'クラン名', panel:'クラン管理'}; }
+  function scopedState(){ return state.scopeData[state.scope]; }
+
+  // ---------- helpers ----------
+  function parseScore(str){
+    if(!str) return NaN;
+    const s = String(str).trim().toUpperCase().replace(/,/g,'');
+    const m = s.match(/^([0-9]*\.?[0-9]+)\s*([KMBTE]?)$/);
+    if(!m) return NaN;
+    const mult = {'':1,'K':1e3,'M':1e6,'B':1e9,'T':1e12,'E':1e15}[m[2]];
+    return parseFloat(m[1]) * mult;
+  }
+  function formatShort(num){
+    if(num>=1e15) return (num/1e15).toFixed(2)+'E';
+    if(num>=1e12) return (num/1e12).toFixed(2)+'T';
+    if(num>=1e9) return (num/1e9).toFixed(2)+'B';
+    if(num>=1e6) return (num/1e6).toFixed(2)+'M';
+    if(num>=1e3) return (num/1e3).toFixed(2)+'K';
+    return String(num);
+  }
+  function trimNum(n, digits){
+    let s = n.toFixed(digits==null ? 2 : digits);
+    if(s.indexOf('.')>=0) s = s.replace(/0+$/,'').replace(/\.$/,'');
+    return s;
+  }
+  // Scope-specific CSV number convention:
+  //  - cross (clan vs clan): bare number = T, e.g. "631.87" -> "631.87T". If >=1000T, switch to E ("1.5E" = 1500T).
+  //  - internal (clan members): display uses B up to 999.99B, then T ("8.67T" = 8670B). (入力時の単位なし数値は T 扱い: BARE_SCORE_MULT)
+  function scopeUnitConfig(scope){
+    return scope==='cross'
+      ? {mult:1e12, unit:'T', upMult:1e15, upUnit:'E', showBaseSuffix:true}
+      : {mult:1e9,  unit:'B', upMult:1e12, upUnit:'T', showBaseSuffix:true};
+  }
+  function formatScoreForScope(scoreNum, scope){
+    if(scoreNum==null || isNaN(scoreNum)) return '';
+    const cfg = scopeUnitConfig(scope);
+    const baseCount = scoreNum/cfg.mult;
+    if(baseCount >= 1000) return trimNum(scoreNum/cfg.upMult) + cfg.upUnit;
+    return cfg.showBaseSuffix ? (trimNum(baseCount)+cfg.unit) : trimNum(baseCount);
+  }
+  // CSV export uses a plain-number convention: always expressed in T (the same
+  // unit that bare numbers are read as on import, so exported CSVs round-trip),
+  // never upgraded to the next unit, with no unit letter — e.g. 3.56T -> "3.56", 850B -> "0.85".
+  // クラン内は B 精度（小数2桁）を保つため T 換算で小数5桁まで出す。
+  function formatScoreForCsv(scoreNum, scope){
+    if(scoreNum==null || isNaN(scoreNum)) return '';
+    return trimNum(scoreNum/BARE_SCORE_MULT, scope==='cross' ? 2 : 5);
+  }
+  function getWeekday(dateStr){
+    const d = new Date(dateStr+'T00:00:00');
+    const map = ['日','月','火','水','木','金','土'];
+    return map[d.getDay()];
+  }
+  function todayStr(){
+    const d = new Date();
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  }
+  function yesterdayStr(){
+    const d = new Date();
+    d.setDate(d.getDate()-1);
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  }
+  function fmtDateJP(dateStr){
+    const [y,m,d] = dateStr.split('-');
+    return `${m}/${d}(${getWeekday(dateStr)})`;
+  }
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  function monthOf(dateStr){ return dateStr ? dateStr.slice(0,7) : todayStr().slice(0,7); }
+  function monthLabel(viewMonth){
+    const [y,m] = viewMonth.split('-');
+    return `${y}年${parseInt(m,10)}月`;
+  }
+  function shiftMonth(viewMonth, delta){
+    let [y,m] = viewMonth.split('-').map(Number);
+    m += delta;
+    if(m<1){ m=12; y--; } else if(m>12){ m=1; y++; }
+    return `${y}-${pad2(m)}`;
+  }
+  function buildCalendarGrid(viewMonth, selectedDate){
+    const [y,m] = viewMonth.split('-').map(Number);
+    const firstDow = new Date(y, m-1, 1).getDay();
+    const daysInMonth = new Date(y, m, 0).getDate();
+    let cells = '';
+    for(let i=0;i<firstDow;i++) cells += `<div class="mi-cal-cell mi-cal-empty"></div>`;
+    for(let d=1; d<=daysInMonth; d++){
+      const dateStr = `${y}-${pad2(m)}-${pad2(d)}`;
+      const isSel = dateStr===selectedDate;
+      cells += `<div class="mi-cal-cell ${isSel?'sel':''}" data-action="pickCalDate" data-val="${dateStr}">${d}</div>`;
+    }
+    const weekdayHeader = ['日','月','火','水','木','金','土'].map(w=>`<div class="mi-cal-wd">${w}</div>`).join('');
+    return `
+      <div class="mi-cal-panel">
+        <div class="mi-cal-header">
+          <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="calPrevMonth" type="button">‹</button>
+          <div class="mi-cal-month">${monthLabel(viewMonth)}</div>
+          <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="calNextMonth" type="button">›</button>
+        </div>
+        <div class="mi-cal-grid">${weekdayHeader}${cells}</div>
+      </div>`;
+  }
+  // Renders a "開始日/終了日" pair of tappable date buttons plus an inline calendar
+  // that opens under whichever one was tapped. `target` namespaces the open/selected
+  // state (e.g. "table" vs "graph") so multiple pickers can coexist per scope.
+  function renderDateRangePicker(sd, startVal, endVal, target){
+    const openKey = sd.calOpenField; // e.g. "table:start" / "graph:end" / null
+    const isOpenStart = openKey === `${target}:start`;
+    const isOpenEnd = openKey === `${target}:end`;
+    const startLabel = startVal ? fmtDateJP(startVal) : '選択してください';
+    const endLabel = endVal ? fmtDateJP(endVal) : '選択してください';
+    let calendar = '';
+    if(isOpenStart || isOpenEnd){
+      const selected = isOpenStart ? startVal : endVal;
+      const viewMonth = sd.calViewMonth || monthOf(selected);
+      calendar = buildCalendarGrid(viewMonth, selected);
+    }
+    return `
+      <div class="mi-daterange">
+        <div class="mi-field">
+          <label class="mi-label">開始日</label>
+          <div class="mi-date-btn ${isOpenStart?'active':''}" data-action="openCal" data-val="${target}:start">${startLabel}</div>
+        </div>
+        <div class="mi-field">
+          <label class="mi-label">終了日</label>
+          <div class="mi-date-btn ${isOpenEnd?'active':''}" data-action="openCal" data-val="${target}:end">${endLabel}</div>
+        </div>
+      </div>
+      ${calendar}`;
+  }
+  // Single-date picker (one tappable button + inline calendar), for fields
+  // like "which date is this bulk entry for" that only need one date rather
+  // than a start/end range. Uses the same calOpenField namespacing scheme
+  // ("<target>:single") and writes straight to sd[target].
+  function renderSingleDatePicker(sd, value, target){
+    const isOpen = sd.calOpenField === `${target}:single`;
+    const label = value ? fmtDateJP(value) : '選択してください';
+    let calendar2 = '';
+    if(isOpen){
+      const viewMonth = sd.calViewMonth || monthOf(value);
+      calendar2 = buildCalendarGrid(viewMonth, value);
+    }
+    return `
+      <div class="mi-date-btn ${isOpen?'active':''}" data-action="openCal" data-val="${target}:single">${label}</div>
+      ${calendar2}`;
+  }
+  function uid(){ return Math.random().toString(36).slice(2,10); }
+  function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function showToast(msg){
+    toastMsg = msg;
+    render();
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>{ toastMsg=null; render(); }, 1800);
+  }
+
+  // ---------- daily ranking helper (shared by ranking tab and table tab) ----------
+  // Uses explicit e.rank when present (e.g. imported from CSV); otherwise falls back
+  // to sorting by score for that date.
+  function getRankedListForDate(scope, date){
+    const dayEntries = getEntries(scope).filter(e=>e.date===date);
+    const ranked = dayEntries.filter(e=>e.rank!=null);
+    if(!ranked.length){
+      // No explicit ranks at all for this date -> sort everyone by score.
+      const list = [...dayEntries].sort((a,b)=>(b.scoreNum||0)-(a.scoreNum||0));
+      return list.map((e,i)=>({...e, displayRank: i+1}));
+    }
+    // Some entries have an explicit (e.g. CSV-imported) rank. Keep those
+    // entries in their given relative order (their rank source is trusted
+    // over score, since score can lose precision for very large numbers).
+    // Entries WITHOUT an explicit rank (e.g. a name that was deleted and
+    // re-registered via score-only registration) used to always sort to
+    // the bottom regardless of score. Instead, slot them into the ordered
+    // list based on where their score actually falls.
+    const unranked = dayEntries.filter(e=>e.rank==null);
+    const merged = [...ranked].sort((a,b)=>a.rank-b.rank);
+    [...unranked].sort((a,b)=>(b.scoreNum||0)-(a.scoreNum||0)).forEach(u=>{
+      let insertAt = merged.length;
+      for(let i=0;i<merged.length;i++){
+        if((u.scoreNum||0) > (merged[i].scoreNum||0)){ insertAt = i; break; }
+      }
+      merged.splice(insertAt, 0, u);
+    });
+    return merged.map((e,i)=>({...e, displayRank: i+1}));
+  }
+  function getRankForNameOnDate(scope, date, name){
+    const rec = getRankedListForDate(scope, date).find(e=>e.name===name);
+    return rec ? rec.displayRank : null;
+  }
+
+  // Builds {name -> [recent ranks]} from the most recent N recorded dates,
+  // used to sort the rank-selection dropdowns so the most likely person for
+  // a given rank slot appears near the top instead of buried in roster order.
+  function buildRecentRankHistory(scope, lookbackDays){
+    const entries = getEntries(scope);
+    const recentDates = [...new Set(entries.map(e=>e.date))].sort().slice(-lookbackDays);
+    const map = {};
+    recentDates.forEach(d=>{
+      entries.forEach(e=>{
+        if(e.date===d && e.rank!=null){
+          (map[e.name] = map[e.name] || []).push(e.rank);
+        }
+      });
+    });
+    return map;
+  }
+  // Sorts roster names by how close their recent average rank is to `rank`
+  // (closest first). Names with no recent rank history sort to the bottom,
+  // in their original roster order.
+  function orderRosterForRank(rank, roster, historyMap){
+    return roster
+      .map((name, i)=>{
+        const ranks = historyMap[name];
+        const score = ranks && ranks.length
+          ? Math.abs((ranks.reduce((a,b)=>a+b,0)/ranks.length) - rank)
+          : Infinity;
+        return {name, score, i};
+      })
+      .sort((a,b)=> a.score!==b.score ? a.score-b.score : a.i-b.i)
+      .map(r=>r.name);
+  }
+
+  // ---------- CSV import / export ----------
+  const CSV_HEADER_ALIASES = {
+    date: ['date','日付'],
+    name: ['name','clan','member','クラン','メンバー','クラン名','メンバー名'],
+    score: ['score(t)','score（t）','score','スコア'],
+    rank: ['rank','順位']
+  };
+  function detectCsvHeaders(fields){
+    const norm = fields.map(f=>({orig:f, low:String(f).trim().toLowerCase()}));
+    const map = {};
+    for(const key of Object.keys(CSV_HEADER_ALIASES)){
+      for(const alias of CSV_HEADER_ALIASES[key]){
+        const hit = norm.find(f=>f.low===alias.toLowerCase());
+        if(hit){ map[key]=hit.orig; break; }
+      }
+    }
+    return map;
+  }
+  function parseDateFlexible(s){
+    if(s==null) return null;
+    const m = String(s).trim().match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+    if(!m) return null;
+    return `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
+  }
+  // 単位なしの数値は、クラン内・クロスサーバーどちらも T として解釈する（0.1 → 100B）。
+  // ※入力・取り込み時にのみ適用。保存済みデータ（scoreNum）は再解釈しない。
+  const BARE_SCORE_MULT = 1e12;
+  function parseImportedScore(raw, scope){
+    if(raw==null) return {scoreRaw:'', scoreNum:null};
+    const s = String(raw).trim();
+    if(s===''||s==='-'||s==='ー') return {scoreRaw:'', scoreNum:null};
+    let scoreNum;
+    if(/[KMBTE]$/i.test(s)){
+      const withSuffix = parseScore(s);
+      if(isNaN(withSuffix)) return {scoreRaw:'', scoreNum:null};
+      scoreNum = withSuffix;
+    } else {
+      const plain = parseFloat(s.replace(/,/g,''));
+      if(isNaN(plain)) return {scoreRaw:'', scoreNum:null};
+      scoreNum = plain * BARE_SCORE_MULT; // bare number = T
+    }
+    return {scoreRaw: formatScoreForScope(scoreNum, scope), scoreNum};
+  }
+  function parseImportedRank(raw){
+    if(raw==null) return null;
+    const s = String(raw).trim();
+    if(s===''||s==='-') return null;
+    const n = parseInt(s,10);
+    return isNaN(n) ? null : n;
+  }
+  // Parses AI-transcribed screenshot text pasted as a flat, comma-separated
+  // sequence of (rank, name, score) triplets, e.g.
+  //   "1,えいせい,2.56T,2,モジュ,2.23T,3,にゃんこ船長,1.98T"
+  // Tolerates line breaks in place of commas. If a triplet doesn't look
+  // right (rank isn't a plain integer, or the score field doesn't start
+  // with a digit), it resyncs by advancing one token at a time rather than
+  // corrupting every entry after it.
+  function parseFlatTriplets(text){
+    const tokens = String(text||'').replace(/[\r\n]+/g, ',').split(',').map(s=>s.trim()).filter(Boolean);
+    const rows = [];
+    let i = 0;
+    while(i < tokens.length){
+      const rankTok = tokens[i], nameTok = tokens[i+1], scoreTok = tokens[i+2];
+      const looksLikeRank = /^[0-9]+$/.test(rankTok||'');
+      const looksLikeScore = !!(scoreTok && /^[0-9]/.test(scoreTok));
+      if(looksLikeRank && nameTok && looksLikeScore){
+        rows.push({rank: parseInt(rankTok,10), name: nameTok, scoreRaw: scoreTok});
+        i += 3;
+      } else {
+        i += 1;
+      }
+    }
+    return rows;
+  }
+  function readFileAsText(file){
+    return new Promise((resolve,reject)=>{
+      const reader = new FileReader();
+      reader.onload = ()=> resolve(String(reader.result||'').replace(/^\uFEFF/,''));
+      reader.onerror = reject;
+      reader.readAsText(file, 'UTF-8');
+    });
+  }
+  // 同じ日付・同じ順位に別人の古いレコードが残らないように、今回登録
+  // した順位と一致するが名前が異なる既存レコードは順位をクリアする
+  // （順位を間違えて登録 → 後から名前を修正、というケースの重複防止）
+  // rankByDate: Map<date, Map<rank, name>>
+  function clearStaleRanks(arr, rankByDate){
+    return arr.map(e=>{
+      const rankToName = rankByDate.get(e.date);
+      if(rankToName && e.rank!=null && rankToName.has(e.rank) && rankToName.get(e.rank)!==e.name){
+        return {...e, rank: null};
+      }
+      return e;
+    });
+  }
+
+  function importRowsToEntries(rows, headerMap, existingArr, scope){
+    let arr = [...existingArr];
+    let added=0, updated=0, skipped=0, linked=0;
+    const newNames = new Set();
+    const rankByDate = new Map();
+    rows.forEach(row=>{
+      const date = headerMap.date ? parseDateFlexible(row[headerMap.date]) : null;
+      const rawName = headerMap.name ? String(row[headerMap.name]||'').trim() : '';
+      const name = resolveName(scope, rawName);
+      if(!date || !name){ skipped++; return; }
+      if(name!==rawName) linked++;
+      const {scoreRaw, scoreNum} = headerMap.score ? parseImportedScore(row[headerMap.score], scope) : {scoreRaw:'', scoreNum:null};
+      const rank = headerMap.rank ? parseImportedRank(row[headerMap.rank]) : null;
+      if(scoreNum===null && rank===null){ skipped++; return; }
+      const idx = arr.findIndex(e=>e.date===date && e.name===name);
+      let finalRank;
+      if(idx>=0){
+        const prev = arr[idx];
+        finalRank = rank!==null ? rank : (prev.rank!=null ? prev.rank : null);
+        arr[idx] = {
+          id: prev.id, date, name,
+          scoreRaw: scoreRaw!=='' ? scoreRaw : prev.scoreRaw,
+          scoreNum: scoreNum!==null ? scoreNum : prev.scoreNum,
+          rank: finalRank
+        };
+        updated++;
+      } else {
+        finalRank = rank;
+        arr.push({id: uid(), date, name, scoreRaw, scoreNum: scoreNum===null?null:scoreNum, rank});
+        added++;
+      }
+      if(finalRank!=null){
+        if(!rankByDate.has(date)) rankByDate.set(date, new Map());
+        rankByDate.get(date).set(finalRank, name);
+      }
+      newNames.add(name);
+    });
+    arr = clearStaleRanks(arr, rankByDate);
+    return {arr, added, updated, skipped, newNames, linked};
+  }
+  function entriesToCsv(entries, lbl, scope){
+    const rows = [['date', lbl.title==='クラン'?'clan':'member', 'score', 'rank']];
+    [...entries].sort((a,b)=> a.date<b.date?-1:(a.date>b.date?1:a.name.localeCompare(b.name)))
+      .forEach(e=> rows.push([e.date, e.name, formatScoreForCsv(e.scoreNum, scope), e.rank!=null?e.rank:'']));
+    return rows.map(r=>r.map(v=>{
+      const s = String(v);
+      return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+    }).join(',')).join('\n');
+  }
+  function downloadCsv(filename, csvText){
+    const blob = new Blob(['\uFEFF'+csvText], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ---------- personal records CSV (date,score,score1 = date,total,raid1) ----------
+  function parsePersonalCsv(text){
+    if(typeof Papa === 'undefined') return {rows:[], headerError:true};
+    const parsed = Papa.parse(text, {header:true, skipEmptyLines:true});
+    const fields = (parsed.meta.fields||[]).map(f=>f.trim());
+    const dateCol = fields.find(f=>f.toLowerCase()==='date');
+    const scoreCol = fields.find(f=>f.toLowerCase()==='score');
+    const score1Col = fields.find(f=>f.toLowerCase()==='score1');
+    if(!dateCol || !scoreCol) return {rows:[], headerError:true};
+    const rows = [];
+    parsed.data.forEach(row=>{
+      const date = parseDateFlexible(row[dateCol]);
+      if(!date) return;
+      const totalRawInput = String(row[scoreCol]==null?'':row[scoreCol]).trim();
+      let totalRaw='', totalNum=null;
+      if(totalRawInput){
+        const totalParsed = parseImportedScore(totalRawInput, 'internal');
+        if(totalParsed.scoreNum!=null){ totalRaw = totalParsed.scoreRaw; totalNum = totalParsed.scoreNum; }
+      }
+      let raid1Raw='', raid1Num=null;
+      if(score1Col){
+        const r1 = String(row[score1Col]==null?'':row[score1Col]).trim();
+        if(r1){
+          const p = parseImportedScore(r1, 'internal');
+          if(p.scoreNum!=null){ raid1Raw = p.scoreRaw; raid1Num = p.scoreNum; }
+        }
+      }
+      if(totalNum==null && raid1Num==null) return; // どちらも値が無ければスキップ
+      rows.push({date, totalRaw, totalNum, raid1Raw, raid1Num});
+    });
+    return {rows};
+  }
+  function personalRaidsToCsv(){
+    const rows = [['date','score','score1']];
+    [...(personalData.raids||[])].sort((a,b)=> a.date<b.date?-1:(a.date>b.date?1:0))
+      .forEach(r=> rows.push([r.date, formatScoreForCsv(r.totalNum,'internal'), r.raid1Num!=null?formatScoreForCsv(r.raid1Num,'internal'):'']));
+    return rows.map(r=>r.map(v=>{
+      const s = String(v);
+      return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+    }).join(',')).join('\n');
+  }
+
+  // ---------- screenshot export (table tab -> PNG) ----------
+  function renderCaptureButton(){
+    return `<div style="margin-bottom:14px;text-align:right;">
+      <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="captureTable">📸 画像として保存</button>
+    </div>`;
+  }
+  async function captureTableAsImage(){
+    if(typeof html2canvas === 'undefined'){
+      showToast('画像化ライブラリの読み込みに失敗しました');
+      return;
+    }
+    const el = document.getElementById('mi-capture-area');
+    if(!el){ showToast('キャプチャ対象が見つかりません'); return; }
+
+    // Temporarily force only the *actually overflowing* horizontally-scrollable
+    // tables to their full natural width, so wide tables (e.g. the cross-server
+    // weekday matrix) aren't clipped. Narrow tables that already fit are left
+    // completely untouched so their normal centered/balanced layout is preserved.
+    const scrollers = Array.from(el.querySelectorAll('.mi-scroll-x'))
+      .filter(s => s.scrollWidth > s.clientWidth + 1);
+    const prevScrollerStyles = scrollers.map(s=>({el:s, overflow:s.style.overflow, width:s.style.width, maxWidth:s.style.maxWidth}));
+    scrollers.forEach(s=>{
+      s.style.overflow = 'visible';
+      s.style.width = 'max-content';
+      s.style.maxWidth = 'none';
+    });
+    const prevElWidth = el.style.width, prevElMaxWidth = el.style.maxWidth;
+    let fullWidth = el.offsetWidth;
+    if(scrollers.length){
+      fullWidth = Math.max(el.scrollWidth, el.offsetWidth, ...scrollers.map(s=>s.scrollWidth), 1);
+      el.style.width = fullWidth + 'px';
+      el.style.maxWidth = 'none';
+    }
+
+    let canvas;
+    try{
+      canvas = await html2canvas(el, {
+        backgroundColor:'#FFFFFF',
+        scale:2,
+        useCORS:true,
+        width: fullWidth,
+        windowWidth: fullWidth + 40
+      });
+    }catch(err){
+      console.error(err);
+    } finally {
+      // restore original styles right away, regardless of success — no need
+      // to keep the layout expanded once the canvas has been rendered
+      el.style.width = prevElWidth;
+      el.style.maxWidth = prevElMaxWidth;
+      prevScrollerStyles.forEach(p=>{
+        p.el.style.overflow = p.overflow;
+        p.el.style.width = p.width;
+        p.el.style.maxWidth = p.maxWidth;
+      });
+    }
+    if(!canvas){
+      showToast('画像の生成に失敗しました');
+      return;
+    }
+
+    try{
+      await new Promise(resolve=>{
+        canvas.toBlob(async (blob)=>{
+          if(!blob){ resolve(); return; }
+          const filename = `ranking_table_${todayStr()}.png`;
+          try{
+            const file = new File([blob], filename, {type:'image/png'});
+            if(navigator.canShare && navigator.canShare({files:[file]})){
+              await navigator.share({files:[file], title:filename});
+              resolve();
+              return;
+            }
+          }catch(shareErr){
+            // user cancelled the share sheet, or share failed — fall back to direct download below
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = filename;
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          resolve();
+        }, 'image/png');
+      });
+      showToast('画像を保存しました');
+    }catch(err){
+      console.error(err);
+      showToast('画像の生成に失敗しました');
+    }
+  }
+
+  // ---------- 手入力フォームの下書き保持 ----------
+  // render() は innerHTML を丸ごと作り直すため、未登録の選択・スコア入力が消えてしまう。
+  // 再描画の直前に DOM の入力値を state に退避し、描画時に復元する。
+  function captureManualDraft(){
+    const wrap = app.querySelector('[data-manual-draft-date]');
+    if(!wrap) return;
+    const sd0 = state.scopeData[wrap.dataset.manualDraftScope];
+    const date = wrap.dataset.manualDraftDate;
+    if(!sd0 || !date) return;
+    const draft = {sel:{}, score:{}};
+    wrap.querySelectorAll('[data-rank-select]').forEach(el=>{ draft.sel[el.dataset.rankSelect] = el.value; });
+    wrap.querySelectorAll('[data-rank-score]').forEach(el=>{ draft.score[el.dataset.rankScore] = el.value; });
+    if(!sd0.manualDraft) sd0.manualDraft = {};
+    sd0.manualDraft[date] = draft;
+  }
+
+  // ---------- render root ----------
+  function render(){
+    state.adminLoggedIn = !!(window.__siteIsAdmin && window.__siteIsAdmin());
+    renderRosterHost();
+    if(!(loadedMembers && loadedClans && loadedSettings && loadedPersonal)){
+      app.innerHTML = `<div class="mi-empty" style="padding:60px 0;">⏳ Firestoreに接続中...</div>`;
+      return;
+    }
+    captureManualDraft();
+    // preserve horizontal scroll position of pill rows across full re-renders
+    const scrollPositions = {};
+    app.querySelectorAll('[data-preserve-scroll]').forEach(el=>{ scrollPositions[el.id]=el.scrollLeft; });
+
+    app.innerHTML = `
+      ${renderScopeSwitch()}
+      ${renderTabs()}
+      ${state.tab==='ranking' ? renderRanking() : ''}
+      ${state.tab==='graph' ? renderGraph() : ''}
+      ${state.tab==='table' ? renderTableControls() + renderCaptureButton() + `<div id="mi-capture-area">${renderTableContent()}</div>` : ''}
+      ${state.tab==='admin' ? renderAdmin() : ''}
+      ${state.tab==='personal' ? renderPersonal() : ''}
+      ${toastMsg ? `<div class="mi-toast">✓ ${esc(toastMsg)}</div>` : ''}
+      ${state.modal ? renderModal() : ''}
+    `;
+
+    Object.keys(scrollPositions).forEach(id=>{
+      const el = document.getElementById(id);
+      if(el) el.scrollLeft = scrollPositions[id];
+    });
+  }
+
+  function renderHeader(){
+    const clanName = settings.clanName ? esc(settings.clanName) : 'クラン名未設定';
+    return `
+      <div class="mi-header">
+        <div class="mi-eyebrow">ARCHERO 2　·　魔物襲来</div>
+        <div class="mi-banner"><div class="mi-title">${clanName}</div></div>
+        <div class="mi-sub">CLAN &amp; CROSS-SERVER RANKING BOARD</div>
+      </div>`;
+  }
+
+  function renderAdminButtonRow(){
+    return `<div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
+      <div class="mi-admin-btn mi-admin-btn-ghost ${state.tab==='personal'?'active':''}" data-action="tab" data-val="personal">🔒</div>
+      <div class="mi-admin-btn ${state.tab==='admin'?'active':''}" data-action="tab" data-val="admin">⚙ 管理者</div>
+    </div>`;
+  }
+
+  function renderScopeSwitch(){
+    return `<div class="mi-scopeswitch">
+      <div class="mi-scope-btn ${state.scope==='internal'?'active':''}" data-action="setScope" data-val="internal">🛡 クラン内</div>
+      <div class="mi-scope-btn ${state.scope==='cross'?'active':''}" data-action="setScope" data-val="cross">🌐 クロスサーバー</div>
+    </div>`;
+  }
+
+  function renderTabs(){
+    const tabs = [['ranking','🏆 ランキング'],['graph','📈 グラフ'],['table','📋 表']];
+    if(state.adminLoggedIn) tabs.push(['admin','⚙ 管理']);
+    return `<div class="mi-tabs">${tabs.map(([k,label])=>
+      `<div class="mi-tab ${state.tab===k?'active':''}" data-action="tab" data-val="${k}">${label}</div>`
+    ).join('')}</div>`;
+  }
+
+  // ---------- ranking tab ----------
+  function renderRanking(){
+    const scope = state.scope;
+    const sd = scopedState();
+    const entries = getEntries(scope);
+    const roster = scopeRoster(scope);
+    const lbl = scopeLabel(scope);
+    const dates = [...new Set(entries.map(e=>e.date))].sort().reverse();
+    const date = sd.rankDate && dates.includes(sd.rankDate) ? sd.rankDate : (dates.length ? dates[0] : null);
+
+    let rows = `<div class="mi-empty">まだデータがありません。<br>管理者パネルからスコアを登録してください。</div>`;
+    let noShowBlock = '';
+    if(date){
+      const list = getRankedListForDate(scope, date);
+      rows = list.map((e,i)=>{
+        const rankClass = i===0?'r1':i===1?'r2':i===2?'r3':'';
+        const isHome = scope==='cross' && settings.homeClan && e.name===settings.homeClan;
+        const scoreDisplay = formatScoreForScope(e.scoreNum, scope);
+        return `<div class="mi-rank-row ${rankClass} ${isHome?'home':''}">
+          <div class="mi-rank-num">${e.displayRank}</div>
+          <div class="mi-rank-clan mi-name-link" data-action="showHistory" data-val="${esc(e.name)}">${esc(e.name)}${isHome?'<span class="mi-home-tag">自クラン</span>':''}</div>
+          <div class="mi-rank-score">${scoreDisplay ? esc(scoreDisplay) : 'ー'}</div>
+        </div>`;
+      }).join('');
+
+      const submitted = new Set(list.map(e=>e.name));
+      const missing = roster.filter(m=>!submitted.has(m));
+      if(missing.length){
+        noShowBlock = `<div class="mi-panel" style="margin-top:12px;">
+          <div class="mi-panel-title" style="font-size:13px;">😴 未参加（${missing.length}${scope==='internal'?'名':'クラン'}）</div>
+          ${missing.map(m=>`<div class="mi-noshow">${esc(m)}</div>`).join('')}
+        </div>`;
+      }
+    }
+
+    const updatedAt = scope==='internal' ? memberUpdatedAt : clanUpdatedAt;
+    const timeInfo = date ? `${fmtDateJP(date)} 時点` : '';
+    const panelTitle = scope==='internal' ? '🏆 メンバーランキング' : `🏆 クロスサーバーランキング（全${roster.length}クラン）`;
+
+    return `
+      ${dates.length ? `<div class="mi-pillrow" id="mi-rank-date-pillrow" data-preserve-scroll>${dates.map(d=>
+        `<div class="mi-pill ${d===date?'active':''}" data-action="rankDate" data-val="${d}" style="font-family:'JetBrains Mono',monospace;">${fmtDateJP(d)}</div>`
+      ).join('')}</div>` : ''}
+      <div class="mi-panel">
+        <div class="mi-panel-title">${panelTitle}</div>
+        ${timeInfo ? `<div class="mi-updated">🕐 ${timeInfo}${updatedAt ? `　|　${fmtDateJP(updatedAt)} 更新` : ''}</div>` : ''}
+        ${date ? `<div class="mi-note" style="margin-top:-6px;margin-bottom:10px;">名前をタップすると日別の順位履歴を見られます</div>` : ''}
+        ${rows}
+      </div>
+      ${noShowBlock}`;
+  }
+
+  // ---------- history modal (date x rank detail for a tapped name) ----------
+  function renderModal(){
+    const {scope, name} = state.modal;
+    const dates = [...new Set(getEntries(scope).map(e=>e.date))].sort().reverse();
+    const rows = dates.map(d=>{
+      const rec = getRankedListForDate(scope, d).find(e=>e.name===name);
+      const rankCell = rec && rec.displayRank!=null ? rankBadge(rec.displayRank) : 'ー';
+      const scoreDisplay = rec ? formatScoreForScope(rec.scoreNum, scope) : '';
+      return `<tr>
+        <td style="font-family:'JetBrains Mono',monospace;">${fmtDateJP(d)}</td>
+        <td style="text-align:center;">${rankCell}</td>
+        <td style="font-family:'JetBrains Mono',monospace;text-align:center;">${scoreDisplay ? esc(scoreDisplay) : 'ー'}</td>
+      </tr>`;
+    }).join('');
+    const formerNames = (settings.nameHistory && settings.nameHistory[scope] && settings.nameHistory[scope][name]) || [];
+
+    return `
+      <div class="mi-modal-backdrop" data-action="closeModal">
+        <div class="mi-modal" data-action="noop">
+          <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:14px;">
+            <div>
+              <div class="mi-panel-title" style="margin:0;">${esc(name)} の履歴</div>
+              ${formerNames.length ? `<div style="font-size:11px;color:var(--text-faint);margin-top:4px;">旧：${formerNames.map(n=>esc(n)).join('、')}</div>` : ''}
+            </div>
+            <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="closeModal">閉じる</button>
+          </div>
+          <div class="mi-scroll-x">
+          <table class="mi-table">
+            <thead><tr><th>日付</th><th style="text-align:center;">順位</th><th style="text-align:center;">スコア</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="3" style="text-align:center;color:var(--text-faint);padding:20px 0;">データがありません</td></tr>`}</tbody>
+          </table>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // ---------- graph tab ----------
+  function renderGraph(){
+    return renderGraphUnified(state.scope);
+  }
+
+  // ボス別推移をベースに統合したグラフ（曜日/期間の切り替え、スコア/ランキングの切り替え）
+  // クラン内・クロスサーバーの両方で共通利用
+  function renderGraphUnified(scope){
+    const sd = scopedState();
+    const entries = getEntries(scope);
+    const lbl = scopeLabel(scope);
+    const allDatesAsc = [...new Set(entries.map(e=>e.date))].sort();
+
+    const rangeStart = sd.graphRangeStart || (allDatesAsc[0]||todayStr());
+    const rangeEnd = sd.graphRangeEnd || (allDatesAsc[allDatesAsc.length-1]||todayStr());
+
+    let dates;
+    if(sd.graphMode==='range'){
+      dates = allDatesAsc.filter(d=> d>=rangeStart && d<=rangeEnd);
+    } else {
+      dates = allDatesAsc.filter(d=>getWeekday(d)===sd.graphBoss);
+    }
+
+    const nameOpts = getVisibleRoster(scope).filter(m=>!sd.trendNames.includes(m));
+    const metric = sd.graphMetric;
+
+    const series = sd.trendNames.map((name,i)=>{
+      const pts = dates.map(d=>{
+        if(metric==='rank') return getRankForNameOnDate(scope, d, name);
+        const rec = entries.find(e=>e.date===d && e.name===name);
+        return rec ? rec.scoreNum : null;
+      });
+      return {clan:name, color:LINE_COLORS[i%LINE_COLORS.length], pts};
+    });
+
+    let chart = `<div class="mi-empty">${lbl.title}を追加するとグラフが表示されます</div>`;
+    if(!dates.length){
+      chart = `<div class="mi-empty">対象期間にデータがありません</div>`;
+    } else if(series.length){
+      chart = buildLineChart(dates, series, {
+        invert: metric==='rank',
+        integerTicks: metric==='rank',
+        labelFormatter: metric==='rank' ? (v)=>Math.round(v)+'位' : formatShort
+      });
+    }
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">比較方法</div>
+        <div class="mi-subtabs">
+          <div class="mi-subtab ${sd.graphMode==='weekday'?'active':''}" data-action="graphMode" data-val="weekday">曜日で比較</div>
+          <div class="mi-subtab ${sd.graphMode==='range'?'active':''}" data-action="graphMode" data-val="range">期間で比較</div>
+        </div>
+
+        ${sd.graphMode==='weekday' ? `
+          <div class="mi-pillrow" id="mi-graph-boss-pillrow" data-preserve-scroll>${WEEKDAYS.map(w=>
+            `<div class="mi-pill ${w===sd.graphBoss?'active':''}" data-action="graphBoss" data-val="${w}">${w} ${BOSS_MAP[w]}</div>`
+          ).join('')}</div>
+        ` : renderDateRangePicker(sd, rangeStart, rangeEnd, 'graph')}
+
+        <div class="mi-panel-title" style="margin-top:14px;">表示する指標</div>
+        <div class="mi-subtabs">
+          <div class="mi-subtab ${metric==='rank'?'active':''}" data-action="graphMetric" data-val="rank">ランキングの推移</div>
+          <div class="mi-subtab ${metric==='score'?'active':''}" data-action="graphMetric" data-val="score">スコアの推移</div>
+        </div>
+
+        <div class="mi-field" style="margin-top:14px;">
+          <label class="mi-label">${lbl.title}を追加</label>
+          <div class="mi-row2">
+            <select class="mi-select" id="mi-trend-select">
+              ${nameOpts.length ? nameOpts.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('') : `<option value="">${lbl.title}がいません</option>`}
+            </select>
+            <button class="mi-btn" data-action="addTrendName">追加</button>
+          </div>
+          <div style="margin-top:8px;">
+            <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="addAllTrendNames">全${lbl.title}を追加</button>
+            ${sd.trendNames.length ? `<button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="clearTrendNames" style="margin-left:8px;">すべて解除</button>` : ''}
+          </div>
+        </div>
+
+        <div class="mi-chiprow">
+          ${sd.trendNames.map((m,i)=>`<div class="mi-chip"><span class="mi-chip-dot" style="background:${LINE_COLORS[i%LINE_COLORS.length]}"></span>${esc(m)}<span class="mi-chip-x" data-action="removeTrendName" data-val="${esc(m)}">✕</span></div>`).join('')}
+        </div>
+
+        ${chart}
+      </div>`;
+  }
+
+  // "Nice numbers" axis algorithm (Heckbert): given a data range, pick a
+  // rounded min/max/step (e.g. multiples of 1/2/5/10...) so grid-line
+  // labels land on clean values like 100, 250, 500 instead of 187.4.
+  function niceNum(range, round){
+    if(range<=0) range = 1;
+    const exponent = Math.floor(Math.log10(range));
+    const fraction = range / Math.pow(10, exponent);
+    let niceFraction;
+    if(round){
+      if(fraction<1.5) niceFraction=1;
+      else if(fraction<3) niceFraction=2;
+      else if(fraction<7) niceFraction=5;
+      else niceFraction=10;
+    } else {
+      if(fraction<=1) niceFraction=1;
+      else if(fraction<=2) niceFraction=2;
+      else if(fraction<=5) niceFraction=5;
+      else niceFraction=10;
+    }
+    return niceFraction * Math.pow(10, exponent);
+  }
+  function niceScale(min, max, maxTicks){
+    maxTicks = maxTicks || 5;
+    const range = niceNum(max-min, false);
+    const step = niceNum(range/(maxTicks-1), true);
+    const niceMin = Math.floor(min/step)*step;
+    const niceMax = Math.ceil(max/step)*step;
+    const ticks = [];
+    for(let v=niceMin; v<=niceMax+step*0.5; v+=step) ticks.push(Math.round(v*1e6)/1e6);
+    return {niceMin, niceMax, step, ticks};
+  }
+
+  function buildLineChart(dates, series, opts){
+    opts = opts || {};
+    const invert = !!opts.invert;
+    const labelFormatter = opts.labelFormatter || formatShort;
+    const integerTicks = !!opts.integerTicks;
+    const W=560,H=240,padL=44,padR=14,padT=16,padB=30;
+    const allVals = series.flatMap(s=>s.pts).filter(v=>v!==null);
+    if(!allVals.length) return `<div class="mi-empty">選択した項目のデータがありません</div>`;
+    let min = Math.min(...allVals), max = Math.max(...allVals);
+    if(min===max){ min = min-1; max = max+1; }
+
+    // Pick grid-line values: for integer-ish data (e.g. rank) with a small
+    // range, evenly-fractional ticks often round to the same integer twice
+    // (e.g. "1位,1位,2位,2位"). Use whole-number steps instead so every
+    // tick is distinct. For continuous data (e.g. score), snap the axis
+    // to "nice" round numbers instead of raw fractions of the data range.
+    let tickValues;
+    if(integerTicks){
+      const lo = Math.floor(min), hi = Math.ceil(max);
+      const range = Math.max(1, hi - lo);
+      const maxTicks = 5;
+      const step = Math.max(1, Math.ceil(range / (maxTicks-1)));
+      tickValues = [];
+      for(let v=lo; v<hi; v+=step) tickValues.push(v);
+      tickValues.push(hi);
+    } else {
+      const nice = niceScale(min, max, 5);
+      min = nice.niceMin; max = nice.niceMax;
+      tickValues = nice.ticks;
+    }
+
+    const xStep = dates.length>1 ? (W-padL-padR)/(dates.length-1) : 0;
+    const yScale = invert
+      ? (v => padT + ((v-min)/(max-min))*(H-padT-padB))
+      : (v => H-padB - ((v-min)/(max-min))*(H-padT-padB));
+    const xScale = i => padL + i*xStep;
+
+    const gridLines = tickValues.map(val=>{
+      const y = yScale(val);
+      return `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#E5DED4" stroke-width="1"/>
+              <text x="${padL-6}" y="${y+3}" text-anchor="end" font-size="9" fill="#6E6762" font-family="JetBrains Mono">${labelFormatter(val)}</text>`;
+    }).join('');
+
+    const xLabels = dates.map((d,i)=>{
+      if(dates.length>8 && i%Math.ceil(dates.length/8)!==0) return '';
+      return `<text x="${xScale(i)}" y="${H-8}" text-anchor="middle" font-size="9" fill="#6E6762" font-family="JetBrains Mono">${d.slice(5)}</text>`;
+    }).join('');
+
+    const lines = series.map(s=>{
+      let path='', started=false;
+      s.pts.forEach((v,i)=>{
+        if(v===null) return;
+        const cmd = started ? 'L' : 'M';
+        path += `${cmd}${xScale(i).toFixed(1)},${yScale(v).toFixed(1)} `;
+        started = true;
+      });
+      const dots = s.pts.map((v,i)=> v===null ? '' : `<circle cx="${xScale(i).toFixed(1)}" cy="${yScale(v).toFixed(1)}" r="3" fill="${s.color}"/>`).join('');
+      return `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.2"/>${dots}`;
+    }).join('');
+
+    const legend = series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.clan)}</span>`).join('');
+
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin-top:10px;">
+      ${gridLines}${xLabels}${lines}
+    </svg>
+    <div class="mi-legend">${legend}</div>`;
+  }
+
+  // ---------- table tab ----------
+  const TABLE_GROUP_SUBS = {avg:['avgRank','avgScore'], best:['bestScore','weekdayBest']};
+
+  function renderTableControls(){
+    if(state.scope!=='internal') return '';
+    const sd = scopedState();
+    const group = sd.tableGroup || 'avg';
+    return `
+      <div class="mi-subtabs">
+        <div class="mi-subtab ${group==='avg'?'active':''}" data-action="tableGroup" data-val="avg">平均</div>
+        <div class="mi-subtab ${group==='best'?'active':''}" data-action="tableGroup" data-val="best">最高</div>
+      </div>
+      <div class="mi-subtabs">
+        ${group==='avg' ? `
+          <div class="mi-subtab ${sd.tableSub==='avgRank'?'active':''}" data-action="tableSub" data-val="avgRank">平均順位</div>
+          <div class="mi-subtab ${sd.tableSub==='avgScore'?'active':''}" data-action="tableSub" data-val="avgScore">平均スコア</div>
+        ` : `
+          <div class="mi-subtab ${sd.tableSub==='bestScore'?'active':''}" data-action="tableSub" data-val="bestScore">個人別最高スコア</div>
+          <div class="mi-subtab ${sd.tableSub==='weekdayBest'?'active':''}" data-action="tableSub" data-val="weekdayBest">曜日別個人最高スコア</div>
+        `}
+      </div>`;
+  }
+  function renderTableContent(){
+    if(state.scope!=='internal') return renderTableCross();
+    const sd = scopedState();
+    if(sd.tableSub==='avgRank') return renderAvgRankTable();
+    if(sd.tableSub==='avgScore') return renderAvgScoreTable();
+    if(sd.tableSub==='weekdayBest') return renderWeekdayBestScoreTable();
+    return renderBestScoreTable();
+  }
+
+  function renderTableCross(){
+    const scope = 'cross';
+    const entries = getEntries(scope);
+    const roster = getVisibleRoster(scope);
+
+    const rows = roster.map(name=>{
+      const cells = WEEKDAYS.map(w=>{
+        const matches = entries.filter(e=>e.name===name && e.scoreNum!=null && getWeekday(e.date)===w);
+        if(!matches.length) return null;
+        const best = matches.reduce((a,b)=> b.scoreNum>a.scoreNum?b:a);
+        return formatScoreForScope(best.scoreNum, scope);
+      });
+      return {name, cells};
+    });
+
+    const isHome = n => settings.homeClan && n===settings.homeClan;
+    const body = rows.length ? rows.map(r=>`
+      <tr class="${isHome(r.name)?'mi-home-row':''}">
+        <td>${esc(r.name)}${isHome(r.name)?'<span class="mi-home-tag">自クラン</span>':''}</td>
+        ${r.cells.map(c=>`<td class="mi-col-fixed" style="font-family:'JetBrains Mono',monospace;text-align:right;white-space:nowrap;">${c?esc(c):'ー'}</td>`).join('')}
+      </tr>
+    `).join('') : `<tr><td colspan="8" style="text-align:center;color:var(--text-faint);padding:20px 0;">データがありません</td></tr>`;
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">🏅 曜日別クラン最高記録</div>
+        <div class="mi-note" style="margin-top:0;margin-bottom:10px;">各クランがその曜日（ボス）で過去に出した最高スコアを表示します。</div>
+        <div class="mi-scroll-x">
+        <table class="mi-table">
+          <thead><tr><th>クラン</th>${WEEKDAYS.map(w=>`<th class="mi-col-fixed" style="text-align:right;">${w}</th>`).join('')}</tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+        </div>
+      </div>`;
+  }
+
+  function rankBadge(rank){
+    const cls = rank===1?'r1':rank===2?'r2':rank===3?'r3':'';
+    return `<span class="mi-table-badge ${cls}">${rank}</span>`;
+  }
+
+  function renderAvgRankTable(){
+    const scope = 'internal';
+    const sd = scopedState();
+    const entries = getEntries(scope);
+    const allDatesAsc = [...new Set(entries.map(e=>e.date))].sort();
+    const start = sd.tableRangeStart || (allDatesAsc[0]||todayStr());
+    const end = sd.tableRangeEnd || (allDatesAsc[allDatesAsc.length-1]||todayStr());
+    const activeDates = allDatesAsc.filter(d=> d>=start && d<=end);
+
+    // 日付ごとに「その日実際に記録された順位」と「ランク外時の扱い順位」を
+    // 事前計算する。通常は16位固定だが、Tを超えて16位以降まで記録されて
+    // いる日はその次の順位（記録された最下位+1）まで繰り下げる。
+    const dateRankInfo = {};
+    activeDates.forEach(d=>{
+      const list = getRankedListForDate(scope, d);
+      dateRankInfo[d] = {
+        nameToRank: new Map(list.map(e=>[e.name, e.displayRank])),
+        unranked: Math.max(UNRANKED_MIN, list.length + 1)
+      };
+    });
+
+    const roster = getVisibleRoster(scope);
+    let rows = roster.map(name=>{
+      if(!activeDates.length) return null;
+      let everRanked = false;
+      const ranks = activeDates.map(d=>{
+        const info = dateRankInfo[d];
+        if(info.nameToRank.has(name)){ everRanked = true; return info.nameToRank.get(name); }
+        return info.unranked;
+      });
+      if(!everRanked) return null; // 一度も入れなかった人は表示しない
+      const avg = ranks.reduce((a,b)=>a+b,0)/ranks.length;
+      return {name, avg};
+    }).filter(Boolean);
+    rows.sort((a,b)=>a.avg-b.avg);
+
+    const body = rows.length ? rows.map((r,i)=>`
+      <tr><td>${rankBadge(i+1)}</td><td>${esc(r.name)}</td><td style="font-family:'JetBrains Mono',monospace;">${r.avg.toFixed(2)}</td></tr>
+    `).join('') : `<tr><td colspan="3" style="text-align:center;color:var(--text-faint);padding:20px 0;">対象期間にランクインしたデータがありません</td></tr>`;
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">📊 平均順位</div>
+        <div class="mi-note" style="margin-top:0;margin-bottom:10px;">指定期間中、その日記録された順位に入れなかった日は16位として平均を計算します。ただしTを超えて16位以降まで記録されている日は、その次の順位（例：18位まで記録がある日は19位）として計算します（一度も入れなかった人は表示されません）。</div>
+        ${renderDateRangePicker(sd, start, end, 'table')}
+        <div class="mi-scroll-x">
+        <table class="mi-table">
+          <thead><tr><th>順位</th><th>名前</th><th>平均順位</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+        </div>
+      </div>`;
+  }
+
+  function renderAvgScoreTable(){
+    const scope = 'internal';
+    const sd = scopedState();
+    const entries = getEntries(scope);
+    const allDatesAsc = [...new Set(entries.map(e=>e.date))].sort();
+    const start = sd.tableRangeStart || (allDatesAsc[0]||todayStr());
+    const end = sd.tableRangeEnd || (allDatesAsc[allDatesAsc.length-1]||todayStr());
+    const activeDates = allDatesAsc.filter(d=> d>=start && d<=end);
+    // Require score data on at least half the days in range (min 1) before a
+    // member is eligible for the average-score ranking. Without this, someone
+    // who only ever placed once — with a single lucky high score — would
+    // otherwise show a misleadingly high "average" based on just one data point.
+    const minCount = Math.max(1, Math.ceil(activeDates.length * 0.5));
+
+    const roster = getVisibleRoster(scope);
+    let rows = roster.map(name=>{
+      const scores = activeDates
+        .map(d=>{
+          const rec = entries.find(e=>e.date===d && e.name===name);
+          return rec && rec.scoreNum!=null ? rec.scoreNum : null;
+        })
+        .filter(v=>v!=null);
+      if(scores.length < minCount) return null;
+      const avg = scores.reduce((a,b)=>a+b,0)/scores.length;
+      return {name, avg, count:scores.length};
+    }).filter(Boolean);
+    rows.sort((a,b)=>b.avg-a.avg);
+
+    const body = rows.length ? rows.map((r,i)=>`
+      <tr><td>${rankBadge(i+1)}</td><td>${esc(r.name)}</td><td style="font-family:'JetBrains Mono',monospace;">${esc(formatScoreForScope(r.avg, scope))}</td><td style="font-family:'JetBrains Mono',monospace;color:var(--text-faint);font-size:11px;">${r.count}/${activeDates.length}日</td></tr>
+    `).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--text-faint);padding:20px 0;">対象期間に十分なスコアデータがある人がいません</td></tr>`;
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">📊 平均スコア</div>
+        <div class="mi-note" style="margin-top:0;margin-bottom:10px;">対象期間の半分未満しかスコアが記録されていない人は、1日だけの好記録で平均が歪まないよう除外しています（最低${minCount}日分のデータが必要）。</div>
+        ${renderDateRangePicker(sd, start, end, 'table')}
+        <div class="mi-scroll-x">
+        <table class="mi-table">
+          <thead><tr><th>順位</th><th>名前</th><th>平均スコア</th><th>記録日数</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+        </div>
+      </div>`;
+  }
+
+  function renderBestScoreTable(){
+    const scope = 'internal';
+    const entries = getEntries(scope);
+    const roster = getVisibleRoster(scope); // current roster only, and hidden (unchecked) members are excluded from this table
+    let rows = roster.map(name=>{
+      const own = entries.filter(e=>e.name===name && e.scoreNum!=null);
+      if(!own.length) return null;
+      const best = own.reduce((a,b)=> b.scoreNum>a.scoreNum?b:a);
+      return {name, best: best.scoreNum, date: best.date, scoreRaw: formatScoreForScope(best.scoreNum, scope)};
+    }).filter(Boolean);
+    rows.sort((a,b)=>b.best-a.best);
+
+    const body = rows.length ? rows.map((r,i)=>`
+      <tr><td>${rankBadge(i+1)}</td><td>${esc(r.name)}</td><td style="font-family:'JetBrains Mono',monospace;">${esc(r.scoreRaw)}</td><td style="font-family:'JetBrains Mono',monospace;">${fmtDateJP(r.date)}</td></tr>
+    `).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--text-faint);padding:20px 0;">スコアデータがありません</td></tr>`;
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">🏅 個人別最高スコア</div>
+        <div class="mi-scroll-x">
+        <table class="mi-table">
+          <thead><tr><th>順位</th><th>名前</th><th>最高スコア</th><th>達成日</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+        </div>
+      </div>`;
+  }
+
+  function renderWeekdayBestScoreTable(){
+    const scope = 'internal';
+    const sd = scopedState();
+    const weekday = sd.tableWeekday || '月';
+    const entries = getEntries(scope);
+    const roster = getVisibleRoster(scope); // current roster only, and hidden (unchecked) members are excluded from this table
+    let rows = roster.map(name=>{
+      const own = entries.filter(e=>e.name===name && e.scoreNum!=null && getWeekday(e.date)===weekday);
+      if(!own.length) return null;
+      const best = own.reduce((a,b)=> b.scoreNum>a.scoreNum?b:a);
+      return {name, best: best.scoreNum, date: best.date, scoreRaw: formatScoreForScope(best.scoreNum, scope)};
+    }).filter(Boolean);
+    rows.sort((a,b)=>b.best-a.best);
+
+    const body = rows.length ? rows.map((r,i)=>`
+      <tr><td>${rankBadge(i+1)}</td><td>${esc(r.name)}</td><td style="font-family:'JetBrains Mono',monospace;">${esc(r.scoreRaw)}</td><td style="font-family:'JetBrains Mono',monospace;">${fmtDateJP(r.date)}</td></tr>
+    `).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--text-faint);padding:20px 0;">この曜日のスコアデータがありません</td></tr>`;
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">🏅 曜日別個人最高スコア（${weekday}：${BOSS_MAP[weekday]}）</div>
+        <div class="mi-pillrow" data-preserve-scroll>${WEEKDAYS.map(w=>
+          `<div class="mi-pill ${w===weekday?'active':''}" data-action="tableWeekday" data-val="${w}">${w} ${BOSS_MAP[w]}</div>`
+        ).join('')}</div>
+        <div class="mi-scroll-x">
+        <table class="mi-table">
+          <thead><tr><th>順位</th><th>名前</th><th>最高スコア</th><th>達成日</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+        </div>
+      </div>`;
+  }
+
+  // ---------- admin tab ----------
+  // ---------- 名簿タブ（管理者メニュー）に埋め込むクラン設定／メンバー管理／クラン管理 ----------
+  function renderClanSettingsPanel(){
+    return collapsiblePanel('clanSettings', '🛡 クラン設定', `
+        <div class="mi-field">
+          <label class="mi-label">クラン名（見出しに表示されます）</label>
+          <div class="mi-row2">
+            <input class="mi-input" id="mi-clanname" placeholder="例：紅蓮の牙" value="${esc(settings.clanName||'')}">
+            <button class="mi-btn" data-action="saveClanName">保存</button>
+          </div>
+        </div>
+        <div class="mi-field">
+          <label class="mi-label">自分のクラン内メンバー名（この名前の記録は個人記録にも自動で反映されます）</label>
+          <div class="mi-row2">
+            <input class="mi-input" id="mi-owner-name" placeholder="例：えいせい" value="${esc(settings.ownerMemberName||'')}">
+            <button class="mi-btn" data-action="saveOwnerName">保存</button>
+          </div>
+        </div>
+      `);
+  }
+  function renderRosterPanel(scope){
+    const lbl = scopeLabel(scope);
+    const roster = scopeRoster(scope);
+    return collapsiblePanel('roster_'+scope, `👥 ${lbl.panel}`, `
+        <div class="mi-field">
+          <div class="mi-row2">
+            <input class="mi-input" id="mi-new-name-${scope}" placeholder="${lbl.add}">
+            <button class="mi-btn" data-action="addName">追加</button>
+          </div>
+        </div>
+        ${roster.length ? `
+        <div class="mi-note" style="margin-top:0;">チェックを外すとグラフ・表から非表示になります（ランキングには引き続き表示されます。並び順は↑↓で変更できます）。<br>改名した場合、旧名は「旧名」として各行の下に表示されます。旧名で貼り付け・CSV取り込みをしても、現在の名前で登録されます。紐づけたくない旧名は「×」で外せます。</div>
+        <div style="margin:8px 0 12px;">
+          <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="selectAllVisible">全${lbl.title}を表示</button>
+          <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="clearAllVisible" style="margin-left:8px;">全て非表示</button>
+          ${scope==='cross' ? `<button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="applyPresetOrder" style="margin-left:8px;">指定の順番に並び替える</button>` : ''}
+        </div>
+        ` : ''}
+        ${roster.length ? roster.map((m,i)=>{
+          const isHome = scope==='cross' && settings.homeClan===m;
+          const visible = isNameVisible(scope, m);
+          return `
+          <div class="mi-roster-row">
+            <label class="mi-roster-check">
+              <input type="checkbox" data-action="toggleVisible" data-val="${esc(m)}" ${visible?'checked':''}>
+            </label>
+            <span class="mi-roster-name">${esc(m)}${isHome?'<span class="mi-home-tag">自クラン</span>':''}</span>
+            <div class="mi-roster-actions">
+              <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="moveNameUp" data-val="${esc(m)}" ${i===0?'disabled':''}>↑</button>
+              <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="moveNameDown" data-val="${esc(m)}" ${i===roster.length-1?'disabled':''}>↓</button>
+              <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="renameName" data-val="${esc(m)}">改名</button>
+              ${scope==='cross' ? `<button class="mi-btn ${isHome?'mi-btn-cyan':'mi-btn-ghost'} mi-btn-sm" data-action="setHomeClan" data-val="${esc(m)}">${isHome?'★自クラン':'☆自クランに設定'}</button>` : ''}
+              <button class="mi-btn mi-btn-danger mi-btn-sm" data-action="removeName" data-val="${esc(m)}">削除</button>
+            </div>
+            ${(()=>{
+              const fn = getFormerNames(scope, m);
+              if(!fn.length) return '';
+              return `<div class="mi-former-row">
+                <span class="mi-former-label">旧名（この名前で入力しても「${esc(m)}」として登録）：</span>
+                ${fn.map(f=>`<span class="mi-former-chip">${esc(f)}<button type="button" title="紐づけを解除" data-action="removeFormerName" data-val="${esc(m)}" data-former="${esc(f)}">×</button></span>`).join('')}
+              </div>`;
+            })()}
+          </div>`;
+        }).join('') : `<div class="mi-empty" style="padding:14px 0;">${lbl.title}が登録されていません</div>`}
+      `);
+  }
+  function renderRosterHost(){
+    if(!rosterHost) return;
+    if(!state.adminLoggedIn){ rosterHost.innerHTML = ''; return; }
+    if(!(loadedMembers && loadedClans && loadedSettings && loadedPersonal)){
+      rosterHost.innerHTML = `<div class="mi-empty" style="padding:30px 0;">⏳ Firestoreに接続中...</div>`;
+      return;
+    }
+    rosterHost.innerHTML = `
+      ${renderClanSettingsPanel()}
+      <div data-scope-ctx="internal">${renderRosterPanel('internal')}</div>
+      <div data-scope-ctx="cross">${renderRosterPanel('cross')}</div>
+      ${toastMsg ? `<div class="mi-toast">✓ ${esc(toastMsg)}</div>` : ''}
+    `;
+  }
+
+  function renderAdmin(){
+    if(!state.adminLoggedIn){
+      return `
+      <div class="mi-panel mi-lockgate">
+        <div class="mi-lock-icon">🔒</div>
+        <div class="mi-panel-title" style="justify-content:center;">管理者専用</div>
+        <div class="mi-note" style="margin-top:0;">右上の「閲覧モード」ボタンから管理者ログインしてください。</div>
+      </div>`;
+    }
+
+    const scope = state.scope;
+    const sd = scopedState();
+    const lbl = scopeLabel(scope);
+    const roster = scopeRoster(scope);
+    const visibleRoster = getVisibleRoster(scope);
+    const bulkDate = sd.bulkDate || yesterdayStr();
+    const entries = getEntries(scope);
+
+    const allDatesForScope = [...new Set(entries.map(e=>e.date))].sort();
+    const manageRangeStart = sd.manageDateRangeStart || (allDatesForScope[0]||'');
+    const manageRangeEnd = sd.manageDateRangeEnd || (allDatesForScope[allDatesForScope.length-1]||'');
+    const manageEntries = entries
+      .filter(e=> sd.manageFilter.length===0 || sd.manageFilter.includes(e.name))
+      .filter(e=> !allDatesForScope.length || (e.date>=manageRangeStart && e.date<=manageRangeEnd))
+      .sort((a,b)=>{
+        const dir = sd.manageSortDir==='asc' ? 1 : -1;
+        let av,bv;
+        switch(sd.manageSortKey){
+          case 'name': av=a.name; bv=b.name; break;
+          case 'score': av=a.scoreNum==null?-Infinity:a.scoreNum; bv=b.scoreNum==null?-Infinity:b.scoreNum; break;
+          case 'rank': av=a.rank==null?Infinity:a.rank; bv=b.rank==null?Infinity:b.rank; break;
+          default: av=a.date; bv=b.date;
+        }
+        if(av<bv) return -1*dir;
+        if(av>bv) return 1*dir;
+        return a.name.localeCompare(b.name);
+      });
+    const sortArrow = k => sd.manageSortKey===k ? (sd.manageSortDir==='asc'?' ▲':' ▼') : '';
+
+    return `
+      <div class="mi-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div class="mi-panel-title" style="margin:0;">⚙ 管理者パネル ${scope==='internal'?'（クラン内）':'（クロスサーバー）'}</div>
+        </div>
+      </div>
+
+      ${collapsiblePanel('bulkRegister', scope==='internal' ? '✏️ 順位で登録' : '✏️ スコアで登録', `
+        <div class="mi-subtabs">
+          <div class="mi-subtab ${sd.registerMode==='manual'?'active':''}" data-action="registerMode" data-val="manual">手入力</div>
+          <div class="mi-subtab ${sd.registerMode==='paste'?'active':''}" data-action="registerMode" data-val="paste">一括登録（貼り付け）</div>
+        </div>
+
+        ${sd.registerMode==='paste' ? `
+          <div class="mi-note" style="margin-top:0;">
+            スクショをAIに読み取ってもらい、「順位,名前,スコア」をカンマ区切りで繰り返す形式（例: <code>${scope==='cross' ? '1,魔導特務隊,639.11T,2,最狂会,458.83T' : '1,えいせい,2.56T,2,モジュ,2.23T,3,にゃんこ船長,1.98T'}</code>）で出力してもらってください。改行区切りでも構いません（カンマと同じ扱いにします）。スコアの単位を省略した場合はT（兆）として扱います（例: 0.1 → ${scope==='cross'?'0.1T':'100B'}）。それをそのまま下に貼り付けて登録できます。
+          </div>
+          <div class="mi-field">
+            <label class="mi-label">日付</label>
+            ${renderSingleDatePicker(sd, sd.pasteDate||yesterdayStr(), 'pasteDate')}
+          </div>
+          <div class="mi-field">
+            <label class="mi-label">貼り付け</label>
+            <textarea class="mi-input" id="mi-paste-text" rows="6" style="resize:vertical;font-family:'JetBrains Mono',monospace;" placeholder="${scope==='cross' ? '1,魔導特務隊,639.11T,2,最狂会,458.83T...' : '1,えいせい,2.56T,2,モジュ,2.23T,3,にゃんこ船長,1.98T...'}"></textarea>
+          </div>
+          <button class="mi-btn mi-btn-gold" data-action="pasteRegister">この内容で登録</button>
+        ` : `
+        ${scope==='cross' ? `<div class="mi-note" style="margin-top:0;">単位（K/M/B/T/E）は書かなくてもOKです。数字だけ入力すると T（兆）単位として扱われ、1000を超えたら自動でE表記になります。単位付きで入力した場合もこの表記に自動で揃えます。</div>` : `<div class="mi-note" style="margin-top:0;">各順位に誰が入ったかを選ぶだけでOKです。スコアが分かる時だけ右側に入力してください（空欄でも登録できます）。単位（K/M/B/T/E）は書かなくてもOKです。数字だけ入力すると T（兆）単位として扱われます（例: 2.56 → 2.56T）。B（10億）で入力したい場合は単位まで書くか（例: 850B）、0.1 のように入力してください（0.1 → 100B）。1000B以上は自動でT表記に揃えます。</div>`}
+        <div class="mi-field">
+          <label class="mi-label">日付</label>
+          ${renderSingleDatePicker(sd, bulkDate, 'bulkDate')}
+        </div>
+        ${visibleRoster.length ? (scope==='internal' ? `
+          <div class="mi-note" style="margin-top:0;">通常は15位まででOKです。T（1000B）を超えた人が16位以降にいた場合のみ、下の「＋順位を追加」でその人数分だけ行を増やして記録してください。</div>
+          <div data-manual-draft-date="${bulkDate}" data-manual-draft-scope="${scope}">
+            ${(()=>{
+              const draft = (sd.manualDraft && sd.manualDraft[bulkDate]) || null;
+              const maxStoredRank = entries.filter(e=>e.date===bulkDate && e.rank!=null).reduce((m,e)=>Math.max(m,e.rank),0);
+              const rowCount = Math.max(15, maxStoredRank, 15 + (sd.manualExtraRows||0));
+              const historyMap = buildRecentRankHistory(scope, 10);
+              return Array.from({length:rowCount}, (_,i)=>i+1).map(rank=>{
+              const rec = entries.find(e=>e.date===bulkDate && e.rank===rank);
+              const selectedName = draft && draft.sel[rank]!==undefined ? draft.sel[rank] : (rec ? rec.name : '');
+              const scoreValue = draft && draft.score[rank]!==undefined ? draft.score[rank] : (rec ? formatScoreForScope(rec.scoreNum, scope) : '');
+              const orderedRoster = orderRosterForRank(rank, visibleRoster, historyMap);
+              return `<div class="mi-bulk-row" style="grid-template-columns:40px 1fr 90px;gap:6px;">
+                <div class="mi-bulk-name" style="text-align:center;">${rank}位</div>
+                <select class="mi-select" data-rank-select="${rank}">
+                  <option value="">未選択</option>
+                  ${orderedRoster.map(m=>`<option value="${esc(m)}" ${m===selectedName?'selected':''}>${esc(m)}</option>`).join('')}
+                </select>
+                <input class="mi-input" data-rank-score="${rank}" placeholder="任意" value="${esc(scoreValue)}">
+              </div>`;
+            }).join(''); })()}
+          </div>
+          <div style="margin-top:10px;"><button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="addManualRankRow">＋ 順位を追加（T超え用）</button></div>
+          <div style="margin-top:12px;"><button class="mi-btn mi-btn-gold" data-action="bulkRegisterRanked">まとめて登録</button></div>
+        ` : `
+          <div>
+            ${visibleRoster.map((m)=>{
+              const rec = entries.find(e=>e.date===bulkDate && e.name===m);
+              return `<div class="mi-bulk-row">
+                <div class="mi-bulk-name">${esc(m)}</div>
+                <input class="mi-input" data-bulk-name="${esc(m)}" placeholder="631.87" value="${rec?esc(formatScoreForScope(rec.scoreNum, scope)):''}">
+              </div>`;
+            }).join('')}
+          </div>
+          <div style="margin-top:12px;"><button class="mi-btn mi-btn-gold" data-action="bulkRegister">まとめて登録</button></div>
+        `) : (roster.length ? `<div class="mi-empty" style="padding:14px 0;">表示中の${lbl.title}がありません（「${lbl.panel}」でチェックを入れると表示されます）</div>` : `<div class="mi-empty" style="padding:14px 0;">先に「${lbl.panel}」で${lbl.title}を追加してください</div>`)}
+        `}
+      `)}
+
+      ${collapsiblePanel('csvImport', `📥 CSVインポート（${lbl.title==='クラン'?'クロスサーバー':'クラン内'}）`, `
+        <div class="mi-note" style="margin-top:0;margin-bottom:10px;">
+          対応する列（表記ゆれOK）: <b>date</b>（日付）, <b>${lbl.title==='クラン'?'clan':'member'}</b>（名前）,
+          <b>score</b>（スコア。数値のみならT単位として扱います${scope==='cross'?'。1000を超えたら自動でE表記にします':'（例: 0.1 → 100B）。1000B以上は自動でT表記にします'}）,
+          <b>rank</b>（順位・任意）。<br>
+          同じ日付・同じ${lbl.title}のデータが既にある場合は上書き（未入力の項目は既存値を維持）します。
+        </div>
+        <div class="mi-row2">
+          <input class="mi-input" type="file" id="mi-csv-file" accept=".csv">
+          <button class="mi-btn mi-btn-gold" data-action="csvImport">取り込む</button>
+        </div>
+      `)}
+
+      ${collapsiblePanel('csvExport', `📤 CSVエクスポート（${lbl.title==='クラン'?'クロスサーバー':'クラン内'}）`, `
+        <div class="mi-note" style="margin-top:0;margin-bottom:10px;">現在表示中のスコープ（${lbl.title}）の全データをCSVでダウンロードします。</div>
+        <button class="mi-btn" data-action="csvExport">CSVをダウンロード</button>
+      `)}
+
+      ${collapsiblePanel('dataManage', '🗂 データ管理', `
+        <div class="mi-label">${lbl.title}で絞り込み（複数選択可）</div>
+        <div class="mi-pillrow">
+          <div class="mi-pill ${sd.manageFilter.length===0?'active':''}" data-action="manageFilterAll">全${lbl.title}</div>
+          ${scopeAllKnown(scope).map(m=>`<div class="mi-pill ${sd.manageFilter.includes(m)?'active':''}" data-action="manageFilter" data-val="${esc(m)}">${esc(m)}</div>`).join('')}
+        </div>
+        <div class="mi-label" style="margin-top:14px;">期間で絞り込み</div>
+        ${renderDateRangePicker(sd, manageRangeStart, manageRangeEnd, 'manageDate')}
+        <div class="mi-scroll-x">
+        <table class="mi-table">
+          <thead><tr>
+            <th class="mi-sortable" data-action="manageSort" data-val="date">日付${sortArrow('date')}</th>
+            <th class="mi-sortable" data-action="manageSort" data-val="name">${lbl.title}${sortArrow('name')}</th>
+            <th class="mi-sortable" data-action="manageSort" data-val="score">スコア${sortArrow('score')}</th>
+            <th class="mi-sortable" data-action="manageSort" data-val="rank">順位${sortArrow('rank')}</th>
+            <th></th>
+          </tr></thead>
+          <tbody>
+          ${manageEntries.length ? manageEntries.map(e=>{
+            const scoreDisplay = formatScoreForScope(e.scoreNum, scope);
+            return `<tr>
+              <td style="font-family:'JetBrains Mono',monospace;">${e.date}</td>
+              <td>${esc(e.name)}</td>
+              <td style="font-family:'JetBrains Mono',monospace;">${scoreDisplay?esc(scoreDisplay):'ー'}</td>
+              <td style="font-family:'JetBrains Mono',monospace;">${e.rank!=null?e.rank:'ー'}</td>
+              <td><button class="mi-btn mi-btn-danger mi-btn-sm" data-action="deleteEntry" data-val="${e.id}">削除</button></td>
+            </tr>`;
+          }).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--text-faint);padding:20px 0;">データがありません</td></tr>`}
+          </tbody>
+        </table>
+        </div>
+        <div class="mi-note" style="margin-bottom:0;">${manageEntries.length}件表示中</div>
+        ${manageEntries.length ? `<div style="margin-top:12px;text-align:right;"><button class="mi-btn mi-btn-danger" data-action="deleteAll">表示中のデータを全削除</button></div>` : ''}
+      `)}
+
+      <div class="mi-note">※ このランキング表とパスワードはこのページを開いた全員で共有されるデータです。実運用する際は独自の認証・バックエンドへの置き換えを推奨します。</div>
+    `;
+  }
+
+  // ---------- personal records (private area, separate password from admin) ----------
+  function renderPersonal(){
+    if(!state.personalLoggedIn){
+      return `
+      <div class="mi-panel mi-lockgate">
+        <div class="mi-lock-icon">🔒</div>
+        <div class="mi-panel-title" style="justify-content:center;">個人記録</div>
+        <div class="mi-note" style="margin-top:0;">ここは自分専用のスペースです。管理者パスワードとは別のパスワードでログインします。</div>
+        <div class="mi-field" style="text-align:left;max-width:260px;margin:0 auto 10px;">
+          <label class="mi-label">パスワード</label>
+          <input class="mi-input" type="password" id="mi-personal-pw" placeholder="パスワードを入力">
+        </div>
+        <button class="mi-btn mi-btn-gold" data-action="personalLogin">ログイン</button>
+        ${state.personalErr ? `<div class="mi-err">パスワードが違います</div>` : ''}
+      </div>`;
+    }
+
+    return `
+      <div class="mi-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div class="mi-panel-title" style="margin:0;">🔒 個人記録</div>
+          <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="personalLogout">ログアウト</button>
+        </div>
+      </div>
+      <div class="mi-subtabs">
+        <div class="mi-subtab ${state.personalTab==='log'?'active':''}" data-action="personalTab" data-val="log">📝 記録</div>
+        <div class="mi-subtab ${state.personalTab==='table'?'active':''}" data-action="personalTab" data-val="table">📋 表</div>
+        <div class="mi-subtab ${state.personalTab==='graph'?'active':''}" data-action="personalTab" data-val="graph">📈 グラフ</div>
+      </div>
+      ${state.personalTab==='log' ? renderPersonalLog() : ''}
+      ${state.personalTab==='table' ? renderPersonalCaptureButton() + `<div id="mi-capture-area">${renderPersonalTable()}</div>` : ''}
+      ${state.personalTab==='graph' ? renderPersonalGraph() : ''}
+      <div class="mi-note">※ この「個人記録」は別パスワードで区切られていますが、管理者ログインと同じ仕組み（画面上でのパスワード確認のみ）です。本気で見ようとする第三者からの完全な秘匿は保証できません。</div>
+    `;
+  }
+
+  function renderPersonalCaptureButton(){
+    return `<div style="margin-bottom:14px;text-align:right;">
+      <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="captureTable">📸 画像として保存</button>
+    </div>`;
+  }
+
+  function renderPersonalLog(){
+    const raidDate = state.personalRaidDate || yesterdayStr();
+    const existingRaid = (personalData.raids||[]).find(r=>r.date===raidDate);
+
+    const raidSort = state.personalRaidSort || 'date_desc';
+    const raidScoreOf = r => r.totalNum!=null ? r.totalNum : (r.raid1Num!=null ? r.raid1Num : -Infinity);
+    const raidSorters = {
+      date_desc: (a,b)=> a.date<b.date?1:(a.date>b.date?-1:0),
+      date_asc: (a,b)=> a.date<b.date?-1:(a.date>b.date?1:0),
+      score_desc: (a,b)=> raidScoreOf(b)-raidScoreOf(a) || (a.date<b.date?1:(a.date>b.date?-1:0)),
+      score_asc: (a,b)=> raidScoreOf(a)-raidScoreOf(b) || (a.date<b.date?1:(a.date>b.date?-1:0)),
+    };
+    const raids = [...(personalData.raids||[])].sort(raidSorters[raidSort] || raidSorters.date_desc);
+    const raidSortOptions = [
+      {val:'date_desc', label:'日付が新しい順'},
+      {val:'date_asc', label:'日付が古い順'},
+      {val:'score_desc', label:'スコアが高い順'},
+      {val:'score_asc', label:'スコアが低い順'},
+    ];
+    const raidSortControl = `
+      <div class="mi-pillrow" style="margin-bottom:10px;">
+        ${raidSortOptions.map(o=>`<div class="mi-pill ${raidSort===o.val?'active':''}" data-action="personalRaidSort" data-val="${o.val}">${o.label}</div>`).join('')}
+      </div>`;
+    const raidRows = raids.length ? raids.map(r=>`
+      <div class="mi-roster-row">
+        <span class="mi-roster-name" style="flex-direction:column;align-items:flex-start;display:flex;">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-faint);">${fmtDateJP(r.date)}</span>
+          <span style="font-family:'JetBrains Mono',monospace;">
+            <span style="color:var(--cyan);">合計: ${r.totalRaw?esc(r.totalRaw):'ー'}</span>　
+            討伐1: ${r.raid1Raw?esc(r.raid1Raw):'ー'}
+          </span>
+        </span>
+        <button class="mi-btn mi-btn-danger mi-btn-sm" data-action="deletePersonalRaid" data-val="${r.id}">削除</button>
+      </div>`).join('') : `<div class="mi-empty" style="padding:14px 0;">まだ討伐スコアの記録がありません</div>`;
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">🗡 討伐スコアを記録</div>
+        <div class="mi-note" style="margin-top:0;">2討伐合計・討伐1はどちらか片方だけの入力でも登録できます（後からもう一方を追加できます）。</div>
+        <div class="mi-field">
+          <label class="mi-label">日付</label>
+          ${renderSingleDatePicker(state.personalCal, raidDate, 'personalRaidDate')}
+        </div>
+        <div class="mi-field">
+          <label class="mi-label">2討伐合計</label>
+          <input class="mi-input" id="mi-personal-total" placeholder="例：25.6T" value="${existingRaid&&existingRaid.totalRaw?esc(existingRaid.totalRaw):''}">
+        </div>
+        <div class="mi-field">
+          <label class="mi-label">討伐1</label>
+          <input class="mi-input" id="mi-personal-raid1" placeholder="例：12.5T" value="${existingRaid&&existingRaid.raid1Raw?esc(existingRaid.raid1Raw):''}">
+        </div>
+        <button class="mi-btn mi-btn-gold" data-action="savePersonalRaid">保存</button>
+      </div>
+
+      <div class="mi-panel">
+        <div class="mi-panel-title">🗡 討伐スコア履歴</div>
+        ${raids.length ? raidSortControl : ''}
+        ${raidRows}
+      </div>
+
+      <div class="mi-panel">
+        <div class="mi-panel-title">📥 CSVインポート</div>
+        <div class="mi-note" style="margin-top:0;margin-bottom:10px;">
+          <code>date,score,score1</code> の形式（score=2討伐合計、score1=討伐1）で読み込みます。どちらか片方だけでも取り込めます。数字だけならT単位として扱います（例: 0.1 → 100B）。1000B以上は自動でT表記にします。同じ日付のデータが既にある場合は上書きします。
+        </div>
+        <div class="mi-row2">
+          <input class="mi-input" type="file" id="mi-personal-csv-file" accept=".csv">
+          <button class="mi-btn mi-btn-gold" data-action="personalCsvImport">取り込む</button>
+        </div>
+      </div>
+
+      <div class="mi-panel">
+        <div class="mi-panel-title">📤 CSVエクスポート</div>
+        <div class="mi-note" style="margin-top:0;margin-bottom:10px;">討伐スコアの全記録をCSVでダウンロードします。</div>
+        <button class="mi-btn" data-action="personalCsvExport">CSVをダウンロード</button>
+      </div>
+
+      <div class="mi-panel">
+        <div class="mi-panel-title">🔑 パスワード変更</div>
+        <div class="mi-row2">
+          <input class="mi-input" id="mi-personal-new-password" placeholder="新しいパスワード">
+          <button class="mi-btn" data-action="savePersonalPassword">変更</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPersonalTable(){
+    const raids = personalData.raids || [];
+    const totalBest = {}, eachBest = {};
+    raids.forEach(r=>{
+      const w = getWeekday(r.date);
+      const total = r.totalNum;
+      if(total!=null && (!totalBest[w] || total>totalBest[w].value)) totalBest[w] = {value: total, date: r.date};
+      const v = r.raid1Num;
+      if(v!=null && (!eachBest[w] || v>eachBest[w].value)) eachBest[w] = {value: v, date: r.date};
+    });
+
+    function tableFor(bestMap, label){
+      const body = WEEKDAYS.map(w=>{
+        const b = bestMap[w];
+        return `<tr>
+          <td>${w}</td>
+          <td style="font-family:'JetBrains Mono',monospace;">${b?esc(formatScoreForScope(b.value,'internal')):'ー'}</td>
+          <td style="font-family:'JetBrains Mono',monospace;color:var(--text-faint);">${b?fmtDateJP(b.date):'ー'}</td>
+        </tr>`;
+      }).join('');
+      return `
+        <div class="mi-panel">
+          <div class="mi-panel-title">${label}</div>
+          <table class="mi-table">
+            <thead><tr><th>曜日</th><th>最高スコア</th><th>達成日</th></tr></thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>`;
+    }
+
+    if(!raids.length){
+      return `<div class="mi-panel"><div class="mi-empty">まだ討伐スコアの記録がありません。「📝 記録」タブから登録してください。</div></div>`;
+    }
+    return tableFor(totalBest, '📋 2討伐合計：曜日別ベスト') + tableFor(eachBest, '📋 1討伐：曜日別ベスト');
+  }
+
+  function renderPersonalGraph(){
+    const raids = personalData.raids || [];
+    const allDatesAsc = [...new Set(raids.map(r=>r.date))].sort();
+    const start = state.personalGraphRangeStart || (allDatesAsc[0]||todayStr());
+    const end = state.personalGraphRangeEnd || (allDatesAsc[allDatesAsc.length-1]||todayStr());
+    const weekdays = state.personalGraphWeekdays;
+
+    const dates = allDatesAsc.filter(d=>
+      d>=start && d<=end && (weekdays.length===0 || weekdays.includes(getWeekday(d)))
+    );
+
+    let series;
+    if(state.personalGraphMetric==='each'){
+      series = [
+        {clan:'討伐1', color:LINE_COLORS[0], pts: dates.map(d=>{ const r = raids.find(x=>x.date===d); return r&&r.raid1Num!=null ? r.raid1Num : null; })}
+      ];
+    } else {
+      series = [
+        {clan:'合計', color:LINE_COLORS[0], pts: dates.map(d=>{ const r = raids.find(x=>x.date===d); return r && r.totalNum!=null ? r.totalNum : null; })}
+      ];
+    }
+
+    let chart = `<div class="mi-empty">対象期間にデータがありません</div>`;
+    if(dates.length){
+      chart = buildLineChart(dates, series, {invert:false, labelFormatter: v=>formatShort(v)});
+    }
+
+    return `
+      <div class="mi-panel">
+        <div class="mi-panel-title">期間</div>
+        ${renderDateRangePicker(state.personalCal, start, end, 'personalGraphRange')}
+
+        <div class="mi-panel-title" style="margin-top:14px;">曜日で絞り込み（複数選択可・未選択なら全曜日）</div>
+        <div class="mi-pillrow" id="mi-personal-weekday-pillrow" data-preserve-scroll>
+          ${WEEKDAYS.map(w=>`<div class="mi-pill ${weekdays.includes(w)?'active':''}" data-action="personalGraphWeekday" data-val="${w}">${w}</div>`).join('')}
+        </div>
+
+        <div class="mi-panel-title" style="margin-top:14px;">表示する指標</div>
+        <div class="mi-subtabs">
+          <div class="mi-subtab ${state.personalGraphMetric==='total'?'active':''}" data-action="personalGraphMetric" data-val="total">2討伐合計</div>
+          <div class="mi-subtab ${state.personalGraphMetric==='each'?'active':''}" data-action="personalGraphMetric" data-val="each">討伐1</div>
+        </div>
+
+        ${chart}
+      </div>`;
+  }
+
+  // ---------- event delegation ----------
+  async function miHandleClick(ev){
+    const el = ev.target.closest('[data-action]');
+    if(!el) return;
+    const action = el.dataset.action;
+    const val = el.dataset.val;
+    const scope = state.scope;
+    const sd = scopedState();
+
+    if(action==='setScope'){ state.scope = val; state.modal = null; render(); return; }
+    if(action==='tab'){ state.tab = val; render(); return; }
+    if(action==='rankDate'){ sd.rankDate = val; render(); return; }
+    if(action==='graphMode'){ sd.graphMode = val; render(); return; }
+    if(action==='graphMetric'){ sd.graphMetric = val; render(); return; }
+    if(action==='graphBoss'){ sd.graphBoss = val; render(); return; }
+    if(action==='manageFilter'){
+      sd.manageFilter = sd.manageFilter.includes(val) ? sd.manageFilter.filter(n=>n!==val) : [...sd.manageFilter, val];
+      render(); return;
+    }
+    if(action==='manageFilterAll'){ sd.manageFilter = []; render(); return; }
+    if(action==='tableSub'){ sd.tableSub = val; render(); return; }
+    if(action==='tableGroup'){
+      sd.tableGroup = val;
+      if(!TABLE_GROUP_SUBS[val].includes(sd.tableSub)) sd.tableSub = TABLE_GROUP_SUBS[val][0];
+      render(); return;
+    }
+    if(action==='tableWeekday'){ sd.tableWeekday = val; render(); return; }
+    if(action==='registerMode'){ sd.registerMode = val; render(); return; }
+    if(action==='addManualRankRow'){ sd.manualExtraRows = (sd.manualExtraRows||0) + 1; render(); return; }
+
+    if(action==='noop'){ return; }
+    if(action==='showHistory'){ state.modal = {scope, name: val}; render(); return; }
+    if(action==='closeModal'){ state.modal = null; render(); return; }
+
+    if(action==='openCal'){
+      // val is like "table:start" / "graph:end" / "bulkDate:single" / "personalGraphRange:start" / "personalRaidDate:single"
+      const [target, field] = val.split(':');
+      const isPersonal = target==='personalGraphRange' || target==='personalRaidDate';
+      const store = isPersonal ? state.personalCal : sd;
+      if(store.calOpenField===val){
+        store.calOpenField = null;
+      } else {
+        store.calOpenField = val;
+        const current = field==='single'
+          ? (target==='personalRaidDate' ? state.personalRaidDate : sd[target])
+          : (target==='personalGraphRange'
+              ? (field==='start' ? state.personalGraphRangeStart : state.personalGraphRangeEnd)
+              : sd[`${target}Range${field==='start'?'Start':'End'}`]);
+        store.calViewMonth = monthOf(current);
+      }
+      render(); return;
+    }
+    if(action==='calPrevMonth'){
+      const store = (state.personalCal.calOpenField) ? state.personalCal : sd;
+      store.calViewMonth = shiftMonth(store.calViewMonth || monthOf(null), -1);
+      render(); return;
+    }
+    if(action==='calNextMonth'){
+      const store = (state.personalCal.calOpenField) ? state.personalCal : sd;
+      store.calViewMonth = shiftMonth(store.calViewMonth || monthOf(null), 1);
+      render(); return;
+    }
+    if(action==='pickCalDate'){
+      const pcStore = state.personalCal;
+      const store = pcStore.calOpenField ? pcStore : sd;
+      if(store.calOpenField){
+        const [target, field] = store.calOpenField.split(':');
+        if(field==='single'){
+          if(target==='personalRaidDate') state.personalRaidDate = val;
+          else sd[target] = val;
+        } else if(target==='personalGraphRange'){
+          if(field==='start'){
+            state.personalGraphRangeStart = val;
+            if(state.personalGraphRangeEnd && val>state.personalGraphRangeEnd) state.personalGraphRangeEnd = val;
+          } else {
+            state.personalGraphRangeEnd = val;
+            if(state.personalGraphRangeStart && val<state.personalGraphRangeStart) state.personalGraphRangeStart = val;
+          }
+        } else {
+          const startKey = `${target}RangeStart`, endKey = `${target}RangeEnd`;
+          if(field==='start'){
+            sd[startKey] = val;
+            if(sd[endKey] && val>sd[endKey]) sd[endKey] = val;
+          } else {
+            sd[endKey] = val;
+            if(sd[startKey] && val<sd[startKey]) sd[startKey] = val;
+          }
+        }
+      }
+      store.calOpenField = null;
+      render(); return;
+    }
+    if(action==='manageSort'){
+      if(sd.manageSortKey===val){ sd.manageSortDir = sd.manageSortDir==='asc'?'desc':'asc'; }
+      else { sd.manageSortKey = val; sd.manageSortDir = (val==='rank') ? 'asc' : 'desc'; }
+      render(); return;
+    }
+    if(action==='toggleCollapse'){
+      state.collapse[val] = !isPanelOpen(val);
+      render(); return;
+    }
+
+    if(action==='addTrendName'){
+      const sel = document.getElementById('mi-trend-select');
+      if(sel && sel.value && !sd.trendNames.includes(sel.value)){
+        sd.trendNames.push(sel.value);
+      }
+      render(); return;
+    }
+    if(action==='removeTrendName'){
+      sd.trendNames = sd.trendNames.filter(m=>m!==val);
+      render(); return;
+    }
+    if(action==='addAllTrendNames'){
+      sd.trendNames = getVisibleRoster(scope).slice();
+      render(); return;
+    }
+    if(action==='clearTrendNames'){
+      sd.trendNames = [];
+      render(); return;
+    }
+
+    if(action==='adminLogin'){
+      const pw = document.getElementById('mi-admin-pw').value;
+      if(pw === settings.password){
+        state.adminLoggedIn = true; state.adminErr = false;
+      } else {
+        state.adminErr = true;
+      }
+      render(); return;
+    }
+    if(action==='adminLogout'){ state.adminLoggedIn = false; render(); return; }
+
+    if(action==='personalLogin'){
+      const pw = document.getElementById('mi-personal-pw').value;
+      if(pw === personalData.password){
+        state.personalLoggedIn = true; state.personalErr = false;
+        state.adminLoggedIn = true; state.adminErr = false;
+      } else {
+        state.personalErr = true;
+      }
+      render(); return;
+    }
+    if(action==='personalLogout'){ state.personalLoggedIn = false; render(); return; }
+    if(action==='personalTab'){ state.personalTab = val; render(); return; }
+    if(action==='personalRaidSort'){ state.personalRaidSort = val; render(); return; }
+    if(action==='personalGraphWeekday'){
+      state.personalGraphWeekdays = state.personalGraphWeekdays.includes(val)
+        ? state.personalGraphWeekdays.filter(w=>w!==val)
+        : [...state.personalGraphWeekdays, val];
+      render(); return;
+    }
+    if(action==='personalGraphMetric'){ state.personalGraphMetric = val; render(); return; }
+
+    if(action==='savePersonalRaid'){
+      const date = state.personalRaidDate || yesterdayStr();
+      const totalInput = document.getElementById('mi-personal-total');
+      const r1Input = document.getElementById('mi-personal-raid1');
+      const totalRawInput = totalInput ? totalInput.value.trim() : '';
+      const raid1RawInput = r1Input ? r1Input.value.trim() : '';
+      if(!personalData.raids) personalData.raids = [];
+      const idx = personalData.raids.findIndex(r=>r.date===date);
+      const existing = idx>=0 ? personalData.raids[idx] : null;
+
+      let totalRaw = existing ? existing.totalRaw : '';
+      let totalNum = existing ? existing.totalNum : null;
+      if(totalRawInput){
+        const totalParsed = parseImportedScore(totalRawInput, 'internal');
+        if(totalParsed.scoreNum==null){ showToast('2討伐合計の形式を確認してください'); return; }
+        totalRaw = totalParsed.scoreRaw; totalNum = totalParsed.scoreNum;
+      }
+
+      let raid1Raw = existing ? existing.raid1Raw : '';
+      let raid1Num = existing ? existing.raid1Num : null;
+      if(raid1RawInput){
+        const p = parseImportedScore(raid1RawInput, 'internal');
+        if(p.scoreNum!=null){ raid1Raw = p.scoreRaw; raid1Num = p.scoreNum; }
+      }
+
+      if(totalNum==null && raid1Num==null){ showToast('2討伐合計または討伐1のどちらかを入力してください'); return; }
+
+      const rec = {id: existing ? existing.id : uid(), date, totalRaw, totalNum, raid1Raw, raid1Num};
+      if(idx>=0) personalData.raids[idx] = rec; else personalData.raids.push(rec);
+      await savePersonalData();
+      showToast('討伐スコアを保存しました');
+      return;
+    }
+    if(action==='deletePersonalRaid'){
+      personalData.raids = (personalData.raids||[]).filter(r=>r.id!==val);
+      await savePersonalData();
+      render();
+      return;
+    }
+    if(action==='personalCsvImport'){
+      const fileInput = document.getElementById('mi-personal-csv-file');
+      const file = fileInput && fileInput.files && fileInput.files[0];
+      if(!file){ showToast('CSVファイルを選択してください'); return; }
+      if(typeof Papa === 'undefined'){ showToast('CSV解析ライブラリの読み込みに失敗しました'); return; }
+      try{
+        const text = await readFileAsText(file);
+        const {rows, headerError} = parsePersonalCsv(text);
+        if(headerError){ showToast('date・score列が見つかりませんでした'); return; }
+        if(!rows.length){ showToast('取り込めるデータが見つかりませんでした'); return; }
+        if(!personalData.raids) personalData.raids = [];
+        let added=0, updated=0;
+        rows.forEach(row=>{
+          const idx = personalData.raids.findIndex(r=>r.date===row.date);
+          const rec = {id: idx>=0 ? personalData.raids[idx].id : uid(), date: row.date, totalRaw: row.totalRaw, totalNum: row.totalNum, raid1Raw: row.raid1Raw, raid1Num: row.raid1Num};
+          if(idx>=0){ personalData.raids[idx] = rec; updated++; } else { personalData.raids.push(rec); added++; }
+        });
+        await savePersonalData();
+        fileInput.value = '';
+        showToast(`追加${added}件・更新${updated}件`);
+      }catch(err){
+        console.error(err);
+        showToast('CSVの読み込みに失敗しました');
+      }
+      return;
+    }
+    if(action==='personalCsvExport'){
+      const csv = personalRaidsToCsv();
+      downloadCsv('personal_raids_'+todayStr()+'.csv', csv);
+      return;
+    }
+    if(action==='savePersonalPassword'){
+      const input = document.getElementById('mi-personal-new-password');
+      const newPw = input ? input.value.trim() : '';
+      if(!newPw){ showToast('新しいパスワードを入力してください'); return; }
+      personalData.password = newPw;
+      await savePersonalData();
+      if(input) input.value = '';
+      showToast('パスワードを変更しました');
+      return;
+    }
+
+    if(action==='saveClanName'){
+      const name = document.getElementById('mi-clanname').value.trim();
+      settings.clanName = name;
+      await saveSettings();
+      showToast('保存しました');
+      return;
+    }
+    if(action==='savePassword'){
+      const input = document.getElementById('mi-new-password');
+      const newPw = input.value.trim();
+      if(!newPw){ showToast('新しいパスワードを入力してください'); return; }
+      settings.password = newPw;
+      await saveSettings();
+      input.value = '';
+      showToast('パスワードを変更しました');
+      return;
+    }
+    if(action==='saveOwnerName'){
+      const input = document.getElementById('mi-owner-name');
+      const name = input ? input.value.trim() : '';
+      settings.ownerMemberName = name;
+      await saveSettings();
+      showToast('保存しました');
+      return;
+    }
+
+    if(action==='addName'){
+      const input = document.getElementById('mi-new-name-'+scope);
+      const name = input.value.trim();
+      if(!name){ showToast(`${scopeLabel(scope).title}名を入力してください`); return; }
+      const key = scopeRosterKey(scope);
+      if(!settings[key]) settings[key] = [];
+      if(settings[key].includes(name)){ showToast('すでに登録されています'); return; }
+      const curOfFormer = findCurrentNameOfFormer(scope, name);
+      if(curOfFormer){
+        showToast(`「${name}」は「${curOfFormer}」の旧名として紐づいています。別の人として追加するには、先に旧名の紐づけ（×）を外してください`);
+        return;
+      }
+      settings[key].push(name);
+      await saveSettings();
+      showToast(`${scopeLabel(scope).title}を追加しました`);
+      return;
+    }
+    if(action==='removeName'){
+      const key = scopeRosterKey(scope);
+      const lbl = scopeLabel(scope);
+      const ownEntries = getEntries(scope).filter(e=>e.name===val);
+      const dateList = [...new Set(ownEntries.map(e=>e.date))].sort();
+      let warning = `⚠ 「${val}」を${lbl.panel}から削除します。\n\nこの操作は取り消せません。以下の日付の記録データ（${dateList.length}件）もすべて完全に削除されます：\n\n`;
+      warning += dateList.length ? dateList.map(d=>fmtDateJP(d)).join('\n') : '（記録データはありません）';
+      warning += '\n\n本当によろしいですか？';
+      if(confirm(warning)){
+        settings[key] = (settings[key]||[]).filter(m=>m!==val);
+        if(settings.nameHistory && settings.nameHistory[scope]) delete settings.nameHistory[scope][val];
+        if(scope==='cross' && settings.homeClan===val) settings.homeClan = '';
+        await saveSettings();
+        setEntries(scope, getEntries(scope).filter(e=>e.name!==val));
+        await persistEntries(scope);
+        showToast(`「${val}」と記録データ${dateList.length}件を削除しました`);
+      }
+      return;
+    }
+    if(action==='renameName'){
+      const oldName = val;
+      const input = prompt(`「${oldName}」の新しい名前を入力してください`, oldName);
+      const newName = (input || '').trim();
+      if(!newName || newName===oldName){ return; }
+      const key = scopeRosterKey(scope);
+      const roster = settings[key] || [];
+      if(roster.includes(newName)){
+        showToast('その名前は既に登録されています');
+        return;
+      }
+      // update roster (keep position)
+      settings[key] = roster.map(n => n===oldName ? newName : n);
+
+      // merge historical entries under the new name (same date+name pairs get merged)
+      let arr = getEntries(scope).map(e => e.name===oldName ? {...e, name:newName} : e);
+      const merged = [];
+      const posByKey = {};
+      arr.forEach(e=>{
+        const k = e.date+'|'+e.name;
+        if(k in posByKey){
+          const m = merged[posByKey[k]];
+          if((!m.scoreRaw) && e.scoreRaw) { m.scoreRaw = e.scoreRaw; m.scoreNum = e.scoreNum; }
+          if(m.rank==null && e.rank!=null) m.rank = e.rank;
+        } else {
+          posByKey[k] = merged.length;
+          merged.push({...e});
+        }
+      });
+      setEntries(scope, merged);
+      await persistEntries(scope);
+
+      if(scope==='cross' && settings.homeClan===oldName) settings.homeClan = newName;
+      if(settings.visibility && settings.visibility[scope]){
+        settings.visibility[scope] = settings.visibility[scope].map(n=>n===oldName?newName:n);
+      }
+      if(!settings.nameHistory) settings.nameHistory = {internal:{}, cross:{}};
+      if(!settings.nameHistory[scope]) settings.nameHistory[scope] = {};
+      // 新しい名前が、誰かの旧名として登録されていた場合は紐づけを外す（現在の名前として使うため）
+      Object.keys(settings.nameHistory[scope]).forEach(cur=>{
+        settings.nameHistory[scope][cur] = (settings.nameHistory[scope][cur]||[]).filter(n=>n!==newName);
+      });
+      const priorHistory = (settings.nameHistory[scope][oldName] || []).filter(n=>n!==newName);
+      settings.nameHistory[scope][newName] = [...new Set([...priorHistory, oldName])];
+      if(settings.nameHistory[scope][oldName]) delete settings.nameHistory[scope][oldName];
+      await saveSettings();
+
+      showToast(`「${oldName}」を「${newName}」に変更しました`);
+      return;
+    }
+    if(action==='removeFormerName'){
+      const cur = val, former = el.dataset.former;
+      if(!settings.nameHistory || !settings.nameHistory[scope]) return;
+      settings.nameHistory[scope][cur] = (settings.nameHistory[scope][cur]||[]).filter(n=>n!==former);
+      await saveSettings();
+      render();
+      showToast(`「${former}」の紐づけを解除しました`);
+      return;
+    }
+    if(action==='setHomeClan'){
+      settings.homeClan = settings.homeClan===val ? '' : val;
+      await saveSettings();
+      render();
+      return;
+    }
+    if(action==='moveNameUp' || action==='moveNameDown'){
+      const key = scopeRosterKey(scope);
+      const arr = (settings[key]||[]).slice();
+      const idx = arr.indexOf(val);
+      if(idx<0){ return; }
+      const swapWith = action==='moveNameUp' ? idx-1 : idx+1;
+      if(swapWith<0 || swapWith>=arr.length){ return; }
+      [arr[idx], arr[swapWith]] = [arr[swapWith], arr[idx]];
+      settings[key] = arr;
+      await saveSettings();
+      render();
+      return;
+    }
+    if(action==='toggleVisible'){
+      if(!settings.visibility) settings.visibility = {};
+      let vis = settings.visibility[scope];
+      if(!vis) vis = scopeAllKnown(scope).slice(); // first change: start from "all visible"
+      vis = vis.includes(val) ? vis.filter(n=>n!==val) : [...vis, val];
+      settings.visibility[scope] = vis;
+      await saveSettings();
+      render();
+      return;
+    }
+    if(action==='selectAllVisible'){
+      if(!settings.visibility) settings.visibility = {};
+      settings.visibility[scope] = scopeAllKnown(scope).slice();
+      await saveSettings();
+      render();
+      return;
+    }
+    if(action==='clearAllVisible'){
+      if(!settings.visibility) settings.visibility = {};
+      settings.visibility[scope] = [];
+      await saveSettings();
+      render();
+      return;
+    }
+    if(action==='applyPresetOrder'){
+      const key = scopeRosterKey(scope);
+      const current = settings[key] || [];
+      const ordered = [
+        ...PRESET_CLAN_ORDER.filter(n=>current.includes(n)),
+        ...current.filter(n=>!PRESET_CLAN_ORDER.includes(n))
+      ];
+      settings[key] = ordered;
+      await saveSettings();
+      showToast('並び順を変更しました');
+      return;
+    }
+
+    if(action==='bulkRegister'){
+      const date = sd.bulkDate || yesterdayStr();
+      if(!date){ showToast('日付を選択してください'); return; }
+      const inputs = document.querySelectorAll('[data-bulk-name]');
+      let arr = getEntries(scope);
+      let saved = 0, skipped = 0;
+      inputs.forEach(inp=>{
+        const name = inp.dataset.bulkName;
+        const raw = inp.value.trim();
+        if(!raw) return;
+        const {scoreRaw, scoreNum} = parseImportedScore(raw, scope);
+        if(scoreNum===null){ skipped++; return; }
+        const idx = arr.findIndex(e=>e.date===date && e.name===name);
+        const prevRank = idx>=0 && arr[idx].rank!=null ? arr[idx].rank : null;
+        const rec = {id: idx>=0 ? arr[idx].id : uid(), date, name, scoreRaw, scoreNum, rank: prevRank};
+        if(idx>=0) arr[idx] = rec; else arr.push(rec);
+        saved++;
+      });
+      setEntries(scope, arr);
+      await persistEntries(scope);
+      showToast(skipped ? `${saved}件登録（${skipped}件は形式エラーでスキップ）` : `${saved}件登録しました`);
+      return;
+    }
+
+    if(action==='bulkRegisterRanked'){
+      const date = sd.bulkDate || yesterdayStr();
+      if(!date){ showToast('日付を選択してください'); return; }
+      let arr = getEntries(scope);
+      const seen = new Set();
+      const rankToName = new Map();
+      let saved = 0, skippedDup = 0;
+      let ownerSync = null;
+      const rankSelects = Array.from(document.querySelectorAll('[data-rank-select]'))
+        .map(el=>parseInt(el.dataset.rankSelect,10))
+        .sort((a,b)=>a-b);
+      for(const rank of rankSelects){
+        const sel = document.querySelector(`[data-rank-select="${rank}"]`);
+        const scoreInp = document.querySelector(`[data-rank-score="${rank}"]`);
+        const name = sel ? sel.value : '';
+        if(!name) continue;
+        if(seen.has(name)){ skippedDup++; continue; }
+        seen.add(name);
+        rankToName.set(rank, name);
+        const rawScore = scoreInp ? scoreInp.value.trim() : '';
+        let scoreRaw = '', scoreNum = null;
+        if(rawScore){
+          const parsed = parseImportedScore(rawScore, scope);
+          scoreRaw = parsed.scoreRaw; scoreNum = parsed.scoreNum;
+        }
+        const idx = arr.findIndex(e=>e.date===date && e.name===name);
+        if(idx>=0){
+          const prev = arr[idx];
+          arr[idx] = {
+            id: prev.id, date, name, rank,
+            scoreRaw: scoreRaw!=='' ? scoreRaw : prev.scoreRaw,
+            scoreNum: scoreNum!==null ? scoreNum : prev.scoreNum
+          };
+          if(name===settings.ownerMemberName) ownerSync = arr[idx];
+        } else {
+          arr.push({id: uid(), date, name, rank, scoreRaw, scoreNum});
+          if(name===settings.ownerMemberName) ownerSync = arr[arr.length-1];
+        }
+        saved++;
+      }
+      arr = clearStaleRanks(arr, new Map([[date, rankToName]]));
+      if(sd.manualDraft) delete sd.manualDraft[date];
+      setEntries(scope, arr);
+      await persistEntries(scope);
+      if(ownerSync) await syncToPersonalIfOwner(scope, ownerSync.name, ownerSync.date, ownerSync.scoreRaw, ownerSync.scoreNum);
+      showToast(skippedDup ? `${saved}件登録（同じ人が複数の順位に選ばれていたため${skippedDup}件スキップ）` : `${saved}件登録しました`);
+      return;
+    }
+
+    if(action==='pasteRegister'){
+      const date = sd.pasteDate || yesterdayStr();
+      const textEl = document.getElementById('mi-paste-text');
+      const text = textEl ? textEl.value : '';
+      const rows = parseFlatTriplets(text);
+      if(!rows.length){ showToast('貼り付けた内容から読み取れませんでした（形式をご確認ください）'); return; }
+
+      let arr = getEntries(scope);
+      const newNames = new Set();
+      const rankToName = new Map();
+      let saved = 0, linked = 0;
+      let ownerSync = null;
+      rows.forEach(row=>{
+        const rawName = row.name.trim();
+        const name = resolveName(scope, rawName);
+        if(!name) return;
+        if(name!==rawName) linked++;
+        const {scoreRaw, scoreNum} = parseImportedScore(row.scoreRaw, scope);
+        if(row.rank!=null) rankToName.set(row.rank, name);
+        const idx = arr.findIndex(e=>e.date===date && e.name===name);
+        let rec;
+        if(idx>=0){
+          rec = {id: arr[idx].id, date, name, rank: row.rank, scoreRaw, scoreNum};
+          arr[idx] = rec;
+        } else {
+          rec = {id: uid(), date, name, rank: row.rank, scoreRaw, scoreNum};
+          arr.push(rec);
+        }
+        if(name===settings.ownerMemberName) ownerSync = rec;
+        newNames.add(name);
+        saved++;
+      });
+      arr = clearStaleRanks(arr, new Map([[date, rankToName]]));
+      setEntries(scope, arr);
+      await persistEntries(scope);
+      if(ownerSync) await syncToPersonalIfOwner(scope, ownerSync.name, ownerSync.date, ownerSync.scoreRaw, ownerSync.scoreNum);
+
+      const key = scopeRosterKey(scope);
+      if(!settings[key]) settings[key] = [];
+      let rosterAdded = 0;
+      newNames.forEach(n=>{ if(!settings[key].includes(n)){ settings[key].push(n); rosterAdded++; } });
+      if(rosterAdded) await saveSettings();
+
+      if(textEl) textEl.value = '';
+      showToast(`${saved}件登録しました${linked ? `（旧名${linked}件を現在の名前に変換）` : ''}${rosterAdded ? `（新規${scopeLabel(scope).title}${rosterAdded}件を追加）` : ''}`);
+      return;
+    }
+
+    if(action==='csvImport'){
+      const fileInput = document.getElementById('mi-csv-file');
+      const file = fileInput && fileInput.files && fileInput.files[0];
+      if(!file){ showToast('CSVファイルを選択してください'); return; }
+      if(typeof Papa === 'undefined'){ showToast('CSV解析ライブラリの読み込みに失敗しました'); return; }
+      try{
+        const text = await readFileAsText(file);
+        const parsed = Papa.parse(text, {header:true, skipEmptyLines:true});
+        const headerMap = detectCsvHeaders(parsed.meta.fields || []);
+        if(!headerMap.date || !headerMap.name){
+          showToast('date列と名前の列が見つかりませんでした');
+          return;
+        }
+        const existing = getEntries(scope);
+        const {arr, added, updated, skipped, newNames, linked} = importRowsToEntries(parsed.data, headerMap, existing, scope);
+        setEntries(scope, arr);
+        await persistEntries(scope);
+
+        if(scope==='internal' && settings.ownerMemberName){
+          const ownerEntries = arr.filter(e=>e.name===settings.ownerMemberName);
+          for(const oe of ownerEntries){
+            await syncToPersonalIfOwner(scope, oe.name, oe.date, oe.scoreRaw, oe.scoreNum);
+          }
+        }
+
+        const key = scopeRosterKey(scope);
+        if(!settings[key]) settings[key] = [];
+        let rosterAdded = 0;
+        newNames.forEach(n=>{ if(!settings[key].includes(n)){ settings[key].push(n); rosterAdded++; } });
+        if(rosterAdded) await saveSettings();
+
+        fileInput.value = '';
+        showToast(`追加${added}件・更新${updated}件（${skipped}件スキップ）${linked ? `／旧名${linked}件を現在の名前に変換` : ''}`);
+      }catch(err){
+        console.error(err);
+        showToast('CSVの読み込みに失敗しました');
+      }
+      return;
+    }
+
+    if(action==='csvExport'){
+      const csv = entriesToCsv(getEntries(scope), scopeLabel(scope), scope);
+      const fname = (scope==='internal' ? 'member_entries_' : 'clan_entries_') + todayStr() + '.csv';
+      downloadCsv(fname, csv);
+      return;
+    }
+
+    if(action==='captureTable'){
+      await captureTableAsImage();
+      return;
+    }
+
+    if(action==='deleteEntry'){
+      setEntries(scope, getEntries(scope).filter(e=>e.id!==val));
+      await persistEntries(scope);
+      render();
+      return;
+    }
+    if(action==='deleteAll'){
+      if(confirm('表示中のデータをすべて削除します。よろしいですか？')){
+        const allEntries = getEntries(scope);
+        const allDates = [...new Set(allEntries.map(e=>e.date))].sort();
+        const rangeStart = sd.manageDateRangeStart || (allDates[0]||'');
+        const rangeEnd = sd.manageDateRangeEnd || (allDates[allDates.length-1]||'');
+        const toDeleteIds = new Set(
+          allEntries
+            .filter(e=> sd.manageFilter.length===0 || sd.manageFilter.includes(e.name))
+            .filter(e=> !allDates.length || (e.date>=rangeStart && e.date<=rangeEnd))
+            .map(e=>e.id)
+        );
+        const filtered = allEntries.filter(e=>!toDeleteIds.has(e.id));
+        setEntries(scope, filtered);
+        await persistEntries(scope);
+        render();
+      }
+      return;
+    }
+  }
+  async function miOnClick(ev){
+    const ctx = ev.target.closest && ev.target.closest('[data-scope-ctx]');
+    const prev = state.scope;
+    if(ctx) state.scope = ctx.dataset.scopeCtx;
+    try{ await miHandleClick(ev); }
+    finally{
+      if(ctx && prev !== state.scope){ state.scope = prev; render(); }
+    }
+  }
+  app.addEventListener('click', miOnClick);
+  if(rosterHost) rosterHost.addEventListener('click', miOnClick);
+
+  // ---------- init ----------
+  function init(){
+    app.innerHTML = `<div class="mi-empty" style="padding:60px 0;">⏳ Firestoreに接続中...</div>`;
+    startListeners();
+  }
+  window.miApi = {
+    openPersonal(){ state.tab = 'personal'; render(); },
+    syncAdmin(){ if(state.tab==='admin' && !(window.__siteIsAdmin && window.__siteIsAdmin())) state.tab='ranking'; render(); }
+  };
+  init();
+})();
 </script>
 </body>
 </html>
