@@ -346,7 +346,7 @@
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[11px] font-bold shrink-0">OCR接続先</span>
                 <select id="ocrEndpointMode" onchange="toggleApiKeyBox()" class="flex-1 min-w-0 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white">
-                  <option value="server">本番サーバー経由（推奨）</option><option value="direct">Gemini APIキー直接利用</option>
+                  <option value="direct">Gemini APIキー直接利用</option><option value="server">本番サーバー経由</option>
                 </select>
               </div>
               <div class="flex items-center justify-between gap-2">
@@ -356,7 +356,7 @@
                 </select>
               </div>
               <div id="directApiKeyBox" class="hidden"><input type="password" id="geminiApiKeyInput" placeholder="Gemini APIキー" class="w-full text-xs border border-[#D8CFC2] rounded px-2.5 py-1.5 bg-white" onchange="saveLocalApiKey()"></div>
-              <p id="ocrModelStatusNote" class="text-[10px] text-[#6E6762]">最大8枚対応。サーバー経由で安全にOCRを実行します。</p>
+              <p id="ocrModelStatusNote" class="text-[10px] text-[#6E6762]">最大8枚対応。Gemini APIキーを入力すると、このブラウザから直接OCRを実行します（キーはこの端末にのみ保存）。</p>
             </div>
             <label class="block border border-dashed border-[#C9BFB2] bg-[#F3F6F9] hover:bg-[#F3EFE8] rounded-md p-5 text-center cursor-pointer">
               <input type="file" id="screenshotFiles" accept="image/*" multiple class="hidden" onchange="handleFilesSelected(event)">
@@ -3096,6 +3096,23 @@ function syncDayFromDate() {
   const v = document.getElementById("ocrDateInput").value;
   if (v) document.getElementById("ocrDayInput").value = getDayChar(v);
 }
+async function geminiDirectOCR(imgs, promptText, modelMode) {
+  const key = (document.getElementById("geminiApiKeyInput").value || localStorage.getItem("nekopirate_gemini_key") || "").trim();
+  if (!key) throw new Error("Gemini APIキーを入力してください（OCR接続先の下の入力欄）");
+  const models = modelMode && modelMode !== "auto" ? [modelMode] : ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const body = { contents:[{ parts:[{ text:promptText }, ...imgs.map(i => ({ inline_data:{ mime_type:i.mimeType, data:i.data } }))] }], generationConfig:{ responseMimeType:"application/json", temperature:0 } };
+  let lastErr = "";
+  for (const m of models) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+    const j = await r.json().catch(()=>({}));
+    if (!r.ok) { lastErr = (j.error && j.error.message) || `HTTP ${r.status}`; if (r.status === 429 || r.status >= 500) continue; throw new Error(lastErr); }
+    const txt = ((j.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||"").join("").replace(/```json|```/g,"").trim();
+    let arr; try { arr = JSON.parse(txt); } catch(e) { throw new Error("読み取り結果を解析できませんでした。もう一度お試しください。"); }
+    if (!Array.isArray(arr)) arr = arr.results || arr.players || [];
+    return arr;
+  }
+  throw new Error(lastErr || "Gemini APIに接続できませんでした");
+}
 function toggleApiKeyBox() { document.getElementById("directApiKeyBox").classList.toggle("hidden", document.getElementById("ocrEndpointMode").value === "server"); }
 function saveLocalApiKey() { localStorage.setItem("nekopirate_gemini_key", document.getElementById("geminiApiKeyInput").value.trim()); }
 function saveLocalModel() { localStorage.setItem("nekopirate_gemini_model", document.getElementById("geminiModelSelect").value); }
@@ -3123,12 +3140,18 @@ async function runMultiImageOCR() {
   try {
     const imgs = await Promise.all(selectedImageFiles.map(async f => ({ mimeType:"image/jpeg", data:(await compressImageToDataUrl(f, 1200, 0.8)).split(",")[1] })));
     const promptText = 'アーチャー伝説2の魔物襲来ランキング画面から全員のプレイヤー名とダメージ(K/M/B/T/E込み)を抽出しJSON配列 [{"player":"名前","damageStr":"93.12T"}] のみ返してください。最下部の自分重複は除外。';
-    const res = await fetch(CLAN_CONFIG.ocrEndpoint, {
-      method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({ password:adminPassToken, images:imgs, prompt:promptText, modelMode:document.getElementById("geminiModelSelect").value })
-    });
-    const j = await res.json().catch(()=>({}));
-    if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+    const modelMode = document.getElementById("geminiModelSelect").value;
+    let j;
+    if (document.getElementById("ocrEndpointMode").value === "direct") {
+      j = { results: await geminiDirectOCR(imgs, promptText, modelMode) };
+    } else {
+      const res = await fetch(CLAN_CONFIG.ocrEndpoint, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({ password:adminPassToken, images:imgs, prompt:promptText, modelMode })
+      });
+      j = await res.json().catch(()=>({}));
+      if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+    }
     const dedup = {};
     (j.results || []).forEach(it => {
       if (!it.player) return;
@@ -6936,6 +6959,11 @@ window.addEventListener("DOMContentLoaded", () => {
   const today = getTodayDayChar();
   document.getElementById("todayBadge").textContent = `今日: ${today}曜`;
   document.getElementById("ocrDateInput").value = getTodayDateStr();
+  try {
+    document.getElementById("geminiApiKeyInput").value = localStorage.getItem("nekopirate_gemini_key") || "";
+    const sm = localStorage.getItem("nekopirate_gemini_model"); if (sm) document.getElementById("geminiModelSelect").value = sm;
+    toggleApiKeyBox();
+  } catch(e) {}
   document.getElementById("ocrDayInput").value = today;
   document.getElementById("expOcrDate").value = getTodayDateStr();
   updateAdminUI();
