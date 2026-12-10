@@ -2,7 +2,8 @@
 <html lang="ja">
 <head>
 <script>
-/* ねこ海賊団 デモ用ローカルAPI：データはこのブラウザ内に保存されます */
+/* ねこ海賊団 ローカルAPI：データはこのブラウザ内に保存されます（OCR/AI分析はGemini APIキーで直接実行） */
+var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5-flash-lite"];
 (function(){
   const KEY = "nekopirate_local_server_v1", HASH = "cd71a68c38874d3d5f3d3676828a3da012a4f787f0b31dc6afb8ae7421b9ac04";
   const names = ["ミケ船長","トラ航海士","クロ砲手","シロ料理長","サバ見張り","ブチ操舵手","チャトラ見習い","ハチワレ水夫"];
@@ -17,7 +18,7 @@
     const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate()-dow);
     let r = 7; const rnd = () => (r = (r*9301+49297)%233280)/233280;
     const records = [];
-    for (let w=-1; w<=0; w++) for (let i=0;i<7;i++){
+    for (let w=-1; w<=-1; w++) for (let i=0;i<0;i++){
       const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate()+w*7+i);
       if (d > now) continue;
       names.forEach((n,k)=>{
@@ -26,16 +27,16 @@
         records.push({ id:"rec_"+ds(d)+"_"+k, date:ds(d), day:days[i], player:n, damageStr:v.toFixed(2)+"T" });
       });
     }
-    const profiles = {}; names.forEach((n,k)=>profiles[n]={ role:roles[k], note:"" });
+    const profiles = {};
     return {
       records,
       wikiPages:[
-        { id:"wiki-1", category:"基本攻略", title:"ねこ海賊団の掟", updatedAt:ds(now), body:"## ようこそ\n- ここは **ねこ海賊団** の魔物襲来ログです\n- 毎日のスコアを記録して、みんなで順位を競おう\n> これはデモデータです。管理者ログインで編集できます。\n## 基本立ち回り\n- 火力スキルを優先\n- ボス討伐前の準備を忘れずに" },
+        { id:"wiki-1", category:"基本攻略", title:"ねこ海賊団の掟", updatedAt:ds(now), body:"## ようこそ\n- ここは **ねこ海賊団** の魔物襲来ログです\n- 毎日のスコアを記録して、みんなで順位を競おう\n> 管理者ログインで編集できます。\n## 基本立ち回り\n- 火力スキルを優先\n- ボス討伐前の準備を忘れずに" },
         { id:"wiki-2", category:"基本攻略", title:"曜日ボスの倒し方", updatedAt:ds(now), body:"## ポイント\n- 曜日ごとにボスが変わります\n- 得意な曜日を見つけて伸ばそう" }
       ],
       wikiCategoryOrder:["基本攻略"], nameAliases:[],
       bossByDay:{ "月":"月曜 クラーケン","火":"火曜 幽霊船長","水":"水曜 海坊主","木":"木曜 シーサーペント","金":"金曜 人魚の女王","土":"土曜 ゴースト艦隊","日":"日曜 大海賊レヴィ" },
-      rosterMeta:{ order:names, profiles, hidden:[] }
+      rosterMeta:{ order:[], profiles, hidden:[] }
     };
   }
   function load(){ try { const t = localStorage.getItem(KEY); if (t) return JSON.parse(t); } catch(e){} return seed(); }
@@ -52,7 +53,52 @@
       return Promise.resolve(js({ role:"member", payload: load() }));
     }
     if (u === "/api/verify") return ok(body.password).then(g => g ? js({ok:true}) : js({ok:false},401));
-    return Promise.resolve(js({ error:"この機能は公開デモ版では利用できません" }, 503));
+    const gkey = () => { try { return (localStorage.getItem("nekopirate_gemini_key")||"").trim(); } catch(e){ return ""; } };
+    const gem = async (parts, model, asJson) => {
+      const key = gkey();
+      if (!key) throw new Error("Gemini APIキーが未設定です。アップロード画面の「OCR接続先」でAPIキーを入力してください");
+      const models = model && model !== "auto" ? [model] : GEMINI_AUTO_MODELS;
+      let last = "";
+      for (const m of models) {
+        const r = await orig("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent?key="+encodeURIComponent(key), { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ contents:[{ parts }], generationConfig: asJson ? { responseMimeType:"application/json", temperature:0 } : { temperature:0.4 } }) });
+        const j = await r.json().catch(()=>({}));
+        if (!r.ok) { last = (j.error && j.error.message) || ("HTTP "+r.status); if (r.status === 429 || r.status >= 500 || r.status === 404 || /no longer available|not found|not supported/i.test(last)) continue; throw new Error(last); }
+        return { text: ((j.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||"").join(""), model:m };
+      }
+      throw new Error(last || "Gemini APIに接続できません");
+    };
+    const pj = t => JSON.parse(String(t).replace(/```json|```/g,"").trim());
+    const imgParts = imgs => (imgs||[]).map(i => { if (typeof i === "string") { const m = i.match(/^data:([^;]+);base64,(.*)$/); return { inline_data:{ mime_type:m?m[1]:"image/jpeg", data:m?m[2]:i } }; } return { inline_data:{ mime_type:i.mimeType||"image/jpeg", data:i.data } }; });
+    const guard = fn => ok(body.password).then(g => g ? fn().catch(e => js({ error:e.message||"エラー" }, 500)) : js({ error:"パスワードが違います" }, 403));
+    if (u === "/api/ocr") return guard(async () => {
+      const r = await gem([{ text:body.prompt||"" }, ...imgParts(body.images)], body.modelMode, true);
+      let a = pj(r.text); if (!Array.isArray(a)) a = a.results || a.players || [];
+      return js({ results:a, model:r.model });
+    });
+    if (u === "/api/ocr-expedition") return guard(async () => {
+      const prompt = 'アーチャー伝説2のクラン遠征(PvP)の戦績画面のスクショです。画像1枚につき1シートとして、次のJSONのみ返してください。{"sheets":[{"side":"own"または"enemy"(不明ならown),"opponent":"相手クラン名(不明なら空)","lane":"左"|"中"|"右"(不明なら空),"result":"win"|"lose"(不明なら空),"entries":[{"player":"名前","damageStr":"93.12T","damagePct":数値(%),"survivalSec":秒数,"survivalPct":数値(%),"takenStr":"被ダメージ","healStr":"回復量"}]}]} 画面に表示されている全員分を含め、読み取れない値は0にしてください。';
+      const r = await gem([{ text:prompt }, ...imgParts(body.images)], body.preferredModel, true);
+      let d = pj(r.text); if (Array.isArray(d)) d = { sheets:d };
+      d.model = r.model; return js(d);
+    });
+    if (u === "/api/ai-expedition") return guard(async () => {
+      const prompt = "あなたはクラン遠征(PvP)の配置アドバイザーです。次のメンバー成績データ("+(body.periodLabel||"")+")をもとに、1軍・2軍・3軍への配置提案、昇格・入替候補、装備面の改善点を日本語で簡潔にまとめてください。\n"+JSON.stringify(body.members||[]);
+      const r = await gem([{ text:prompt }], "auto", false);
+      return js({ report:r.text });
+    });
+    if (u === "/api/upload-wiki-image") return ok(body.password).then(g => g ? js({ url: body.dataUrl }) : js({ error:"パスワードが違います" }, 403));
+    if (u === "/api/tier-submissions") {
+      let list = []; try { list = JSON.parse(localStorage.getItem("nekopirate_tier_submissions")||"[]"); } catch(e){}
+      const sv = () => { try { localStorage.setItem("nekopirate_tier_submissions", JSON.stringify(list)); } catch(e){} };
+      if (body.action === "list") return ok(body.password).then(g => g ? js({ items:list }) : js({ error:"パスワードが違います" }, 403));
+      if (body.action === "delete") return ok(body.password).then(g => { if (!g) return js({ error:"パスワードが違います" }, 403); list = list.filter(x => x.id !== body.id); sv(); return js({ ok:true }); });
+      if (body.action === "submit") { const it = Object.assign({}, body, { id:"sub_"+Date.now(), createdAt:Date.now() }); delete it.password; delete it.action; list.unshift(it); sv(); return Promise.resolve(js({ ok:true, id:it.id })); }
+    }
+    if (u === "/api/guests") {
+      if (body.action === "list") return ok(body.password).then(g => g ? js({ keys:[] }) : js({ error:"パスワードが違います" }, 403));
+      return Promise.resolve(js({ error:"ゲストURLの発行には共有サーバーが必要なため、このHTML単体では利用できません" }, 501));
+    }
+    return Promise.resolve(js({ error:"この機能は共有サーバーが必要なため、このHTML単体では利用できません" }, 501));
   };
 })();
 </script>
@@ -60,7 +106,7 @@
   <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>ねこ海賊団｜魔物襲来・遠征ログ</title>
-  <meta name="claude:search" content="ねこ海賊団クランの魔物襲来ランキングと遠征ログを見るページ。曜日別ボスのダメージランキング、TOP3、攻略Wiki、スキルTier表メーカーを備えたクラン管理ポータル風のゲーム攻略ページ。ネイビーを基調にした猫の海賊モチーフのデザイン。デモデータ入り。">
+  <meta name="claude:search" content="ねこ海賊団クランの魔物襲来ランキングと遠征ログを見るページ。曜日別ボスのダメージランキング、TOP3、攻略Wiki、スキルTier表メーカーを備えたクラン管理ポータル風のゲーム攻略ページ。ネイビーを基調にした猫の海賊モチーフのデザイン。">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -352,7 +398,7 @@
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[11px] font-bold text-[#6E6762] shrink-0">使用モデル</span>
                 <select id="geminiModelSelect" onchange="saveLocalModel()" class="flex-1 min-w-0 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white">
-                  <option value="auto">自動（混雑時自動切替）</option><option value="gemini-2.5-flash">gemini-2.5-flash</option><option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                  <option value="auto">自動（利用可能なモデルを順に試す）</option><option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option><option value="gemini-3.5-flash">gemini-3.5-flash</option>
                 </select>
               </div>
               <div id="directApiKeyBox" class="hidden"><input type="password" id="geminiApiKeyInput" placeholder="Gemini APIキー" class="w-full text-xs border border-[#D8CFC2] rounded px-2.5 py-1.5 bg-white" onchange="saveLocalApiKey()"></div>
@@ -3099,13 +3145,13 @@ function syncDayFromDate() {
 async function geminiDirectOCR(imgs, promptText, modelMode) {
   const key = (document.getElementById("geminiApiKeyInput").value || localStorage.getItem("nekopirate_gemini_key") || "").trim();
   if (!key) throw new Error("Gemini APIキーを入力してください（OCR接続先の下の入力欄）");
-  const models = modelMode && modelMode !== "auto" ? [modelMode] : ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const models = modelMode && modelMode !== "auto" ? [modelMode] : GEMINI_AUTO_MODELS;
   const body = { contents:[{ parts:[{ text:promptText }, ...imgs.map(i => ({ inline_data:{ mime_type:i.mimeType, data:i.data } }))] }], generationConfig:{ responseMimeType:"application/json", temperature:0 } };
   let lastErr = "";
   for (const m of models) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
     const j = await r.json().catch(()=>({}));
-    if (!r.ok) { lastErr = (j.error && j.error.message) || `HTTP ${r.status}`; if (r.status === 429 || r.status >= 500) continue; throw new Error(lastErr); }
+    if (!r.ok) { lastErr = (j.error && j.error.message) || `HTTP ${r.status}`; if (r.status === 429 || r.status >= 500 || r.status === 404 || /no longer available|not found|not supported/i.test(lastErr)) continue; throw new Error(lastErr); }
     const txt = ((j.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||"").join("").replace(/```json|```/g,"").trim();
     let arr; try { arr = JSON.parse(txt); } catch(e) { throw new Error("読み取り結果を解析できませんでした。もう一度お試しください。"); }
     if (!Array.isArray(arr)) arr = arr.results || arr.players || [];
@@ -6961,7 +7007,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("ocrDateInput").value = getTodayDateStr();
   try {
     document.getElementById("geminiApiKeyInput").value = localStorage.getItem("nekopirate_gemini_key") || "";
-    const sm = localStorage.getItem("nekopirate_gemini_model"); if (sm) document.getElementById("geminiModelSelect").value = sm;
+    const sm = localStorage.getItem("nekopirate_gemini_model"); if (sm && /3\.5/.test(sm)) document.getElementById("geminiModelSelect").value = sm; else localStorage.removeItem("nekopirate_gemini_model");
     toggleApiKeyBox();
   } catch(e) {}
   document.getElementById("ocrDayInput").value = today;
