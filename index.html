@@ -418,6 +418,20 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
 .mi-roster-check input{accent-color:#1E5A8C;}
 #mi-roster-admin{margin-bottom:16px;}
 
+/* ---- 管理者モード：背景を暗くして閲覧モードと区別 ---- */
+body.admin-mode{background:#12161D;}
+body.admin-mode #appWrap{background:#232A36;border-color:#3A4352;}
+body.admin-mode header{background:rgba(24,29,38,.97)!important;border-color:#3A4352!important;}
+body.admin-mode header h1{color:#fff!important;}
+body.admin-mode header .text-\[\#6E6762\]{color:#AAB4C3!important;}
+body.admin-mode #todayBadge{color:#7FB8E8!important;}
+body.admin-mode #adminStatusBtn{background:#E0A93B!important;color:#231F1E!important;border-color:#E0A93B!important;}
+body.admin-mode nav{background:rgba(24,29,38,.97)!important;border-color:#3A4352!important;}
+body.admin-mode nav .text-\[\#6E6762\]{color:#9AA5B5!important;}
+body.admin-mode nav .text-\[\#1E5A8C\]{color:#7FB8E8!important;}
+body.admin-mode #mi-app>.mi-note,body.admin-mode #mi-app>.mi-updated,body.admin-mode #mi-app>.mi-empty{color:#AAB4C3;}
+#adminModeBanner{background:#E0A93B;color:#231F1E;}
+
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -451,6 +465,8 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
         <span id="adminLockText">閲覧モード</span>
       </button></div>
     </header>
+
+    <div id="adminModeBanner" class="hidden text-center text-[11px] font-bold py-1 tracking-wide">🛠 管理者モード（編集できます）</div>
 
     <main class="p-4 space-y-5">
 
@@ -1566,6 +1582,8 @@ function updateAdminUI() {
   gBtn.classList.toggle("hidden", !isAdminAuthenticated); gBtn.classList.toggle("inline-flex", isAdminAuthenticated);
   document.getElementById("editBossBtn").classList.toggle("hidden", !isAdminAuthenticated || selectedDay === "総合");
   if (!isAdminAuthenticated) cancelWikiEdit();
+  document.body.classList.toggle("admin-mode", isAdminAuthenticated);
+  document.getElementById("adminModeBanner").classList.toggle("hidden", !isAdminAuthenticated);
   syncRosterPane();
   if (typeof renderRoster === "function" && !isGuestMode) { try { renderRoster(); } catch (e) {} }
   if (window.miApi) window.miApi.syncAdmin();
@@ -7216,7 +7234,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   let loadedMembers = false, loadedClans = false, loadedSettings = false, loadedPersonal = false;
 
-  function freshScoped(){ return {rankDate:null, trendNames:[], manageFilter:[], manageDateRangeStart:null, manageDateRangeEnd:null, manageSortKey:'date', manageSortDir:'desc', bulkDate: yesterdayStr(), registerMode:'paste', pasteDate:null, tableSub:'avgRank', tableGroup:'avg', tableWeekday:'月', tableRangeStart:null, tableRangeEnd:null, calOpenField:null, calViewMonth:null, graphMode:'weekday', graphMetric:'rank', graphBoss:'月', graphRangeStart:null, graphRangeEnd:null, manualExtraRows:0, manualDraft:{}}; }
+  function freshScoped(){ return {rankDate:null, trendNames:[], manageFilter:[], manageDateRangeStart:null, manageDateRangeEnd:null, manageSortKey:'date', manageSortDir:'desc', bulkDate: yesterdayStr(), registerMode:'paste', pasteDate:null, tableSub:'avgRank', tableGroup:'avg', tableWeekday:'月', tableRangeStart:null, tableRangeEnd:null, calOpenField:null, calViewMonth:null, graphMode:'weekday', graphMetric:'rank', graphBoss:'月', graphRangeStart:null, graphRangeEnd:null, manualExtraRows:{}, manualDraft:{}}; }
 
   const DEFAULT_COLLAPSE_OPEN = {
     clanSettings:false, roster_internal:false, roster_cross:false, bulkRegister:true,
@@ -7757,6 +7775,82 @@ window.addEventListener("DOMContentLoaded", () => {
       }
     }
     return rows;
+  }
+  // ---------- 画像読み取り（Gemini） ----------
+  const GEMINI_MODELS_AUTO = ['gemini-3.5-flash-lite','gemini-3.5-flash','gemini-2.5-flash-lite'];
+  const GEMINI_KEY_LS = 'clanrank_gemini_key';
+  const GEMINI_MODEL_LS = 'clanrank_gemini_model';
+  const OCR_MAX_IMAGES = 8;
+  let ocrFiles = []; // [{file, url}]
+  let ocrBusy = false;
+  function lsGet(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  function ocrClearFiles(){ ocrFiles.forEach(o=>{ try{ URL.revokeObjectURL(o.url); }catch(e){} }); ocrFiles = []; }
+  function fileToJpegBase64(file, maxSide){
+    return new Promise((resolve,reject)=>{
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = ()=>{
+        try{
+          const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.naturalWidth * k));
+          c.height = Math.max(1, Math.round(img.naturalHeight * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+        }catch(e){ reject(e); }
+        finally{ URL.revokeObjectURL(url); }
+      };
+      img.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
+      img.src = url;
+    });
+  }
+  async function geminiReadRanking(images, scope, apiKey, modelMode){
+    const target = scope==='cross' ? 'クラン' : 'メンバー';
+    const prompt = 'アーチャー伝説2の魔物襲来のランキング画面のスクリーンショットです。見えている全ての行から、順位・' + target + '名・スコアを抽出し、JSON配列のみ返してください。'
+      + '形式: [{"rank":1,"name":"名前","score":"93.12T"}]。'
+      + 'スコアは画面の表記のまま、単位（K/M/B/T/E）も含めてください。名前も画面の表記のままにしてください。'
+      + '画面の最下部などに固定表示された自分の行が上のリストと重複している場合は除外してください。'
+      + '複数枚ある場合は全画像をまとめて1つの配列にし、同じ順位は1回だけにしてください。読み取れない行は推測せず除外してください。';
+    const body = { contents:[{ parts:[{ text: prompt }, ...images.map(d=>({ inline_data:{ mime_type:'image/jpeg', data:d } }))] }], generationConfig:{ responseMimeType:'application/json', temperature:0 } };
+    const models = (modelMode && modelMode!=='auto') ? [modelMode] : GEMINI_MODELS_AUTO;
+    let lastErr = '';
+    for(const m of models){
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+encodeURIComponent(apiKey), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok){
+        lastErr = (j.error && j.error.message) || ('HTTP '+r.status);
+        if(r.status===429 || r.status>=500 || r.status===404 || /no longer available|not found|not supported/i.test(lastErr)) continue;
+        throw new Error(lastErr);
+      }
+      const txt = (((j.candidates||[])[0]||{}).content||{}).parts;
+      const joined = (txt||[]).map(x=>x.text||'').join('').replace(/```json|```/g,'').trim();
+      let arr;
+      try{ arr = JSON.parse(joined); }catch(e){ throw new Error('読み取り結果を解析できませんでした。もう一度お試しください。'); }
+      if(!Array.isArray(arr)) arr = arr.results || arr.rows || arr.players || [];
+      return arr;
+    }
+    throw new Error(lastErr || 'Gemini APIに接続できませんでした');
+  }
+  function ocrRowsToText(rows){
+    const byRank = new Map();
+    rows.forEach(r=>{
+      const rank = parseInt(r && r.rank, 10);
+      const name = String((r && r.name) || '').replace(/[,\r\n]+/g,' ').trim();
+      const score = String((r && r.score) || '').replace(/[,\s]+/g,'').trim();
+      if(isNaN(rank) || !name || !score || byRank.has(rank)) return;
+      byRank.set(rank, {rank, name, score});
+    });
+    return Array.from(byRank.values()).sort((a,b)=>a.rank-b.rank).map(r=>r.rank+','+r.name+','+r.score).join('\n');
+  }
+  function ocrWarnText(scope, text){
+    const roster = settings[scopeRosterKey(scope)] || [];
+    const unknown = [...new Set(parseFlatTriplets(text).map(r=>resolveName(scope, r.name.trim())).filter(n=>n && !roster.includes(n)))];
+    return unknown.length ? '⚠️ 名簿にない名前: ' + unknown.join('、') + '（このまま登録すると新規' + scopeLabel(scope).title + 'として追加されます。誤読なら上で直してください）' : '';
+  }
+  function updateOcrWarn(){
+    const el = document.getElementById('mi-ocr-warn');
+    if(el) el.textContent = ocrWarnText(state.scope, scopedState().ocrText || '');
   }
   function readFileAsText(file){
     return new Promise((resolve,reject)=>{
@@ -8690,9 +8784,40 @@ window.addEventListener("DOMContentLoaded", () => {
         <div class="mi-subtabs">
           <div class="mi-subtab ${sd.registerMode==='manual'?'active':''}" data-action="registerMode" data-val="manual">手入力</div>
           <div class="mi-subtab ${sd.registerMode==='paste'?'active':''}" data-action="registerMode" data-val="paste">一括登録（貼り付け）</div>
+          <div class="mi-subtab ${sd.registerMode==='ocr'?'active':''}" data-action="registerMode" data-val="ocr">📷 画像で登録（AI）</div>
         </div>
 
-        ${sd.registerMode==='paste' ? `
+        ${sd.registerMode==='ocr' ? `
+          <div class="mi-note" style="margin-top:0;">
+            ランキング画面のスクショ（最大${OCR_MAX_IMAGES}枚）を選ぶと、GeminiがAPIで「順位,名前,スコア」に変換します。結果は下の欄に入るので、内容を確認・修正してから登録してください。APIキーはこの端末のブラウザにだけ保存されます。
+          </div>
+          <div class="mi-field">
+            <label class="mi-label">Gemini APIキー</label>
+            <input class="mi-input" type="password" id="mi-gemini-key" placeholder="AIza..." autocomplete="off" value="${esc(lsGet(GEMINI_KEY_LS))}">
+          </div>
+          <div class="mi-field">
+            <label class="mi-label">使用モデル</label>
+            <select class="mi-select" id="mi-gemini-model">
+              ${[['auto','自動（利用可能なモデルを順に試す）'], ...GEMINI_MODELS_AUTO.slice(0,2).map(m=>[m,m])].map(([v,t])=>`<option value="${v}" ${(lsGet(GEMINI_MODEL_LS)||'auto')===v?'selected':''}>${esc(t)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="mi-field">
+            <label class="mi-label">日付</label>
+            ${renderSingleDatePicker(sd, sd.pasteDate||yesterdayStr(), 'pasteDate')}
+          </div>
+          <div class="mi-field">
+            <label class="mi-label">スクリーンショット（${ocrFiles.length} / ${OCR_MAX_IMAGES}枚）</label>
+            <input type="file" id="mi-ocr-files" accept="image/*" multiple class="mi-input">
+            ${ocrFiles.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${ocrFiles.map((o,i)=>`<div style="position:relative;"><img src="${o.url}" style="width:56px;height:96px;object-fit:cover;border-radius:6px;border:1px solid rgba(128,128,128,.4);"><button type="button" class="mi-btn mi-btn-ghost mi-btn-sm" data-action="ocrRemoveImg" data-val="${i}" style="position:absolute;top:-6px;right:-6px;padding:0 6px;line-height:18px;">✕</button></div>`).join('')}</div>` : ''}
+          </div>
+          <div style="margin-bottom:12px;"><button class="mi-btn mi-btn-gold" data-action="ocrRun" ${ocrBusy?'disabled':''}>${ocrBusy?'読み取り中…':'画像を読み取る'}</button></div>
+          <div class="mi-field">
+            <label class="mi-label">読み取り結果（修正できます）</label>
+            <textarea class="mi-input" id="mi-paste-text" rows="8" style="resize:vertical;font-family:'JetBrains Mono',monospace;" placeholder="読み取ると「順位,名前,スコア」が1行ずつ入ります">${esc(sd.ocrText||'')}</textarea>
+            <div id="mi-ocr-warn" class="mi-note" style="margin-top:6px;">${esc(ocrWarnText(scope, sd.ocrText||''))}</div>
+          </div>
+          <button class="mi-btn mi-btn-gold" data-action="pasteRegister">この内容で登録</button>
+        ` : sd.registerMode==='paste' ? `
           <div class="mi-note" style="margin-top:0;">
             スクショをAIに読み取ってもらい、「順位,名前,スコア」をカンマ区切りで繰り返す形式（例: <code>${scope==='cross' ? '1,魔導特務隊,639.11T,2,最狂会,458.83T' : '1,えいせい,2.56T,2,モジュ,2.23T,3,にゃんこ船長,1.98T'}</code>）で出力してもらってください。改行区切りでも構いません（カンマと同じ扱いにします）。スコアの単位を省略した場合はT（兆）として扱います（例: 0.1 → ${scope==='cross'?'0.1T':'100B'}）。それをそのまま下に貼り付けて登録できます。
           </div>
@@ -8717,7 +8842,8 @@ window.addEventListener("DOMContentLoaded", () => {
             ${(()=>{
               const draft = (sd.manualDraft && sd.manualDraft[bulkDate]) || null;
               const maxStoredRank = entries.filter(e=>e.date===bulkDate && e.rank!=null).reduce((m,e)=>Math.max(m,e.rank),0);
-              const rowCount = Math.max(15, maxStoredRank, 15 + (sd.manualExtraRows||0));
+              const extraMap = (sd.manualExtraRows && typeof sd.manualExtraRows==='object') ? sd.manualExtraRows : {};
+              const rowCount = Math.max(15, maxStoredRank) + (extraMap[bulkDate]||0);
               const historyMap = buildRecentRankHistory(scope, 10);
               return Array.from({length:rowCount}, (_,i)=>i+1).map(rank=>{
               const rec = entries.find(e=>e.date===bulkDate && e.rank===rank);
@@ -9021,6 +9147,26 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   // ---------- event delegation ----------
+  app.addEventListener('input', (ev)=>{
+    const t = ev.target;
+    if(t && t.id==='mi-paste-text'){
+      const sdx = scopedState();
+      if(sdx.registerMode==='ocr'){ sdx.ocrText = t.value; updateOcrWarn(); }
+    }
+  });
+  app.addEventListener('change', (ev)=>{
+    const t = ev.target;
+    if(!t) return;
+    if(t.id==='mi-ocr-files'){
+      const room = OCR_MAX_IMAGES - ocrFiles.length;
+      const picked = Array.from(t.files||[]).slice(0, Math.max(0, room));
+      if((t.files||[]).length > room) showToast('画像は最大' + OCR_MAX_IMAGES + '枚までです');
+      picked.forEach(f=>ocrFiles.push({file:f, url:URL.createObjectURL(f)}));
+      t.value = '';
+      render();
+    } else if(t.id==='mi-gemini-key'){ lsSet(GEMINI_KEY_LS, t.value.trim()); }
+    else if(t.id==='mi-gemini-model'){ lsSet(GEMINI_MODEL_LS, t.value); }
+  });
   async function miHandleClick(ev){
     const el = ev.target.closest('[data-action]');
     if(!el) return;
@@ -9048,7 +9194,44 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     if(action==='tableWeekday'){ sd.tableWeekday = val; render(); return; }
     if(action==='registerMode'){ sd.registerMode = val; render(); return; }
-    if(action==='addManualRankRow'){ sd.manualExtraRows = (sd.manualExtraRows||0) + 1; render(); return; }
+    if(action==='ocrRemoveImg'){
+      const i = parseInt(val,10);
+      if(ocrFiles[i]){ try{ URL.revokeObjectURL(ocrFiles[i].url); }catch(e){} ocrFiles.splice(i,1); }
+      render(); return;
+    }
+    if(action==='ocrRun'){
+      if(ocrBusy) return;
+      const keyEl = document.getElementById('mi-gemini-key');
+      const modelEl = document.getElementById('mi-gemini-model');
+      const key = ((keyEl && keyEl.value) || lsGet(GEMINI_KEY_LS)).trim();
+      const modelMode = (modelEl && modelEl.value) || lsGet(GEMINI_MODEL_LS) || 'auto';
+      if(!key){ showToast('Gemini APIキーを入力してください'); return; }
+      if(!ocrFiles.length){ showToast('スクリーンショットを選択してください'); return; }
+      lsSet(GEMINI_KEY_LS, key); lsSet(GEMINI_MODEL_LS, modelMode);
+      ocrBusy = true; render();
+      try{
+        const images = await Promise.all(ocrFiles.map(o=>fileToJpegBase64(o.file, 1600)));
+        const rows = await geminiReadRanking(images, scope, key, modelMode);
+        const text = ocrRowsToText(rows);
+        if(!text){ showToast('読み取れる行がありませんでした。画像を変えてお試しください'); }
+        else{
+          sd.ocrText = text;
+          showToast(text.split('\n').length + '件読み取りました。内容を確認して登録してください');
+        }
+      }catch(err){
+        console.error(err);
+        showToast('読み取りエラー: ' + (err && err.message ? err.message : err));
+      }finally{
+        ocrBusy = false; render();
+      }
+      return;
+    }
+    if(action==='addManualRankRow'){
+      if(!sd.manualExtraRows || typeof sd.manualExtraRows!=='object') sd.manualExtraRows = {};
+      const bd = sd.bulkDate || yesterdayStr();
+      sd.manualExtraRows[bd] = (sd.manualExtraRows[bd]||0) + 1;
+      render(); return;
+    }
 
     if(action==='noop'){ return; }
     if(action==='showHistory'){ state.modal = {scope, name: val}; render(); return; }
@@ -9549,6 +9732,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if(rosterAdded) await saveSettings();
 
       if(textEl) textEl.value = '';
+      sd.ocrText = ''; ocrClearFiles();
       showToast(`${saved}件登録しました${linked ? `（旧名${linked}件を現在の名前に変換）` : ''}${rosterAdded ? `（新規${scopeLabel(scope).title}${rosterAdded}件を追加）` : ''}`);
       return;
     }
