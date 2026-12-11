@@ -1369,7 +1369,10 @@ function syncPersonalBtn() {
   const pb = document.getElementById("personalPageBtn");
   if (!pb) return;
   const rk = document.getElementById("tab-ranking");
-  pb.classList.toggle("hidden", !(rk && !rk.classList.contains("hidden")));
+  const onRanking = !!(rk && !rk.classList.contains("hidden"));
+  pb.classList.toggle("hidden", !onRanking);
+  const ab = document.getElementById("adminStatusBtn");
+  if (ab) ab.classList.toggle("hidden", onRanking);
   document.getElementById("personalPageIcon").innerHTML = isPersonalAuthenticated ? LOCK_ICON_OPEN : LOCK_ICON_CLOSED;
 }
 function updateAdminUI() {
@@ -6094,8 +6097,8 @@ window.addEventListener("DOMContentLoaded", () => {
     app.querySelectorAll('[data-preserve-scroll]').forEach(el=>{ scrollPositions[el.id]=el.scrollLeft; });
 
     app.innerHTML = `
-      ${renderScopeSwitch()}
       ${renderTabs()}
+      ${(state.tab==='admin' || state.tab==='personal') ? '' : renderScopeSwitch()}
       ${state.tab==='ranking' ? renderRanking() : ''}
       ${state.tab==='graph' ? renderGraph() : ''}
       ${state.tab==='table' ? renderTableControls() + renderCaptureButton() + `<div id="mi-capture-area">${renderTableContent()}</div>` : ''}
@@ -6127,7 +6130,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   function renderTabs(){
     const tabs = [['ranking','🏆 ランキング'],['graph','📈 グラフ'],['table','📋 表']];
-    if(state.adminLoggedIn) tabs.push(['admin','⚙ 管理']);
+    if(state.personalLoggedIn) tabs.push(['admin','⚙ 管理者画面'],['personal','🔒 個人ページ']);
     return `<div class="mi-tabs">${tabs.map(([k,label])=>
       `<div class="mi-tab ${state.tab===k?'active':''}" data-action="tab" data-val="${k}">${label}</div>`
     ).join('')}</div>`;
@@ -6721,12 +6724,13 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderAdmin(){
-    if(!state.adminLoggedIn){
+    if(!state.personalLoggedIn){
       return `
       <div class="mi-panel mi-lockgate">
         <div class="mi-lock-icon">🔒</div>
-        <div class="mi-panel-title" style="justify-content:center;">管理者専用</div>
-        <div class="mi-note" style="margin-top:0;">右上の「⚙管理者」ボタンから管理者ログインしてください。</div>
+        <div class="mi-panel-title" style="justify-content:center;">個人ページのログインが必要です</div>
+        <div class="mi-note" style="margin-top:0;">管理者画面は、個人ページにログインすると開けます。</div>
+        <button class="mi-btn mi-btn-gold" data-action="tab" data-val="personal">個人ページへ</button>
       </div>`;
     }
 
@@ -6760,6 +6764,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const sortArrow = k => sd.manageSortKey===k ? (sd.manageSortDir==='asc'?' ▲':' ▼') : '';
 
     return `
+      ${renderScopeSwitch()}
       <div class="mi-panel">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div class="mi-panel-title" style="margin:0;">⚙ 管理者パネル ${scope==='internal'?'（クラン内）':'（クロスサーバー）'}</div>
@@ -7155,7 +7160,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
     if(action==='setScope'){ state.scope = val; state.modal = null; render(); return; }
     if(action==='rosterSub'){ state.rosterSub = val==='cross' ? 'cross' : 'internal'; render(); return; }
-    if(action==='tab'){ state.tab = val; render(); return; }
+    if(action==='tab'){ state.tab = (val==='admin' && !state.personalLoggedIn) ? 'personal' : val; render(); return; }
     if(action==='rankDate'){ sd.rankDate = val; render(); return; }
     if(action==='graphMode'){ sd.graphMode = val; render(); return; }
     if(action==='graphMetric'){ sd.graphMetric = val; render(); return; }
@@ -7774,7 +7779,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   window.miApi = {
     openPersonal(){ state.tab = 'personal'; render(); },
-    syncAdmin(){ if(state.tab==='admin' && !(window.__siteIsAdmin && window.__siteIsAdmin())) state.tab='ranking'; render(); }
+    syncAdmin(){ if(state.tab==='admin' && !(window.__siteIsPersonal && window.__siteIsPersonal())) state.tab='ranking'; render(); }
   };
   init();
 })();
