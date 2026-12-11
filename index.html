@@ -537,12 +537,18 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
         </div>
       </section>
 
-      <!-- タブ3：名簿（管理者専用：メンバー管理／クラン管理） -->
+      <!-- タブ3：名簿（閲覧：自クラン名・メンバー一覧／管理者：メンバー管理・クラン管理） -->
       <section id="tab-roster" class="hidden space-y-4">
-        <div id="rosterLockedView" class="bg-white rounded-lg border border-[#E5DED4] p-6 text-center space-y-1">
-          <div class="text-2xl">🔒</div>
-          <h2 class="font-bold text-sm">管理者専用</h2>
-          <p class="text-xs text-[#6E6762]">右上の「⚙管理者」ボタンからログインしてください。</p>
+        <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
+          <div>
+            <div class="text-[11px] text-[#6E6762]">自クラン</div>
+            <h2 id="rosterHomeClan" class="font-title font-bold text-base text-[#231F1E]">未設定</h2>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-[#F0EAE0]">
+            <h3 class="font-bold text-sm">メンバー</h3>
+            <span id="rosterMemberCount" class="text-[11px] font-bold text-[#6E6762]">0名</span>
+          </div>
+          <ol id="rosterMemberList" class="divide-y divide-[#F0EAE0] border border-[#F0EAE0] rounded-md overflow-hidden"></ol>
         </div>
         <div id="mi-roster-admin"></div>
       </section>
@@ -847,6 +853,8 @@ async function sha256Hex(s) {
   return Array.from(new Uint8Array(d)).map(x => x.toString(16).padStart(2, "0")).join("");
 }
 const ADMIN_BTN_LABEL = "⚙管理者";
+/* 魔物襲来「メンバー管理」の名簿（Firestore）をサイト全体のメンバー名の元データとして使う */
+let miRosterInfo = { members: [], homeClan: "" };
 let isPersonalAuthenticated = sessionStorage.getItem("nekopirate_personal_auth") === "true" && isAdminAuthenticated;
 if (!isPersonalAuthenticated) sessionStorage.removeItem("nekopirate_personal_auth");
 window.__siteIsPersonal = () => isPersonalAuthenticated;
@@ -877,9 +885,15 @@ window.__sitePersonalLogout = function () {
   if (isAdminAuthenticated && sessionStorage.getItem("nekopirate_admin_via_personal") === "true") logoutAdmin();
   else updateAdminUI();
 };
-function syncRosterPane() {
-  const lk = document.getElementById("rosterLockedView");
-  if (lk) lk.classList.toggle("hidden", isAdminAuthenticated);
+function renderRosterView() {
+  const nameEl = document.getElementById("rosterHomeClan");
+  if (!nameEl) return;
+  nameEl.textContent = miRosterInfo.homeClan || "未設定";
+  const members = miRosterInfo.members || [];
+  document.getElementById("rosterMemberCount").textContent = members.length + "名";
+  document.getElementById("rosterMemberList").innerHTML = members.length
+    ? members.map((n, i) => `<li class="px-3.5 py-2.5 flex items-center gap-2.5 text-sm bg-white"><span class="w-5 text-center text-[11px] font-bold text-[#6E6762] num">${i + 1}</span><span class="font-bold truncate">${esc(n)}</span></li>`).join("")
+    : `<li class="p-5 text-center text-xs text-[#6E6762] bg-white">メンバーが登録されていません。</li>`;
 }
 function openMiPersonal() {
   switchTab("ranking", true);
@@ -1318,7 +1332,7 @@ function switchTab(tab, fromNav) {
     if (b) { b.classList.toggle("text-[#1E5A8C]", t === tab); b.classList.toggle("text-[#6E6762]", t !== tab); }
   });
   syncPersonalBtn();
-  if (tab === "roster") syncRosterPane();
+  if (tab === "roster") renderRosterView();
   if (tab === "expedition") renderExpeditionMain();
   if (tab === "upload") { renderAliasRows(); renderDataManager(); }
   if (tab === "wiki") {
@@ -1392,7 +1406,7 @@ function updateAdminUI() {
   if (!isAdminAuthenticated) cancelWikiEdit();
   document.body.classList.toggle("admin-mode", isAdminAuthenticated);
   document.getElementById("adminModeBanner").classList.toggle("hidden", !isAdminAuthenticated);
-  syncRosterPane();
+  renderRosterView();
   if (window.miApi) window.miApi.syncAdmin();
 }
 
@@ -1403,9 +1417,47 @@ function syncRosterMembers() {
   if (!Array.isArray(rosterMeta.hidden)) rosterMeta.hidden = [];
   const all = new Set([...records.map(r => r.player), ...expRecords.map(r => r.player), ...Object.keys(expEquips || {})]);
   all.forEach(n => { if (n && !rosterMeta.order.includes(n)) rosterMeta.order.push(n); });
+  // メンバー管理の名簿を優先：並び順はメンバー管理に合わせ、登録済みの人は非表示扱いにしない
+  const mem = miRosterInfo.members || [];
+  if (mem.length) {
+    mem.forEach(n => { if (n && !rosterMeta.order.includes(n)) rosterMeta.order.push(n); });
+    rosterMeta.order = [...mem, ...rosterMeta.order.filter(n => !mem.includes(n))];
+    rosterMeta.hidden = rosterMeta.hidden.filter(n => !mem.includes(n));
+  }
 }
+window.__siteApplyMiRoster = function (info) {
+  miRosterInfo = { members: Array.isArray(info && info.members) ? info.members.slice() : [], homeClan: (info && info.homeClan) || "" };
+  const before = JSON.stringify([rosterMeta.order, rosterMeta.hidden]);
+  syncRosterMembers();
+  renderRosterView();
+  if (before !== JSON.stringify([rosterMeta.order, rosterMeta.hidden])) {
+    if (isAdminAuthenticated && typeof hasLoadedFromServer !== "undefined" && hasLoadedFromServer) saveState();
+    refreshAllViews();
+  }
+};
+/* メンバー改名：記録・装備・名簿・名寄せ辞書をまとめて新しい名前へ */
+window.__siteMemberRenamed = function (oldN, newN) {
+  if (!oldN || !newN || oldN === newN) return;
+  if (!nameAliases.some(a => a && a.from === oldN && a.to === newN)) nameAliases.push({ from: oldN, to: newN });
+  records.forEach(r => { if (r.player === oldN) r.player = newN; });
+  expRecords.forEach(r => { if (r.player === oldN) r.player = newN; });
+  if (expEquips && expEquips[oldN]) { if (!expEquips[newN]) expEquips[newN] = expEquips[oldN]; delete expEquips[oldN]; }
+  rosterMeta.order = (rosterMeta.order || []).map(n => n === oldN ? newN : n).filter((n, i, a) => a.indexOf(n) === i);
+  if (rosterMeta.profiles && rosterMeta.profiles[oldN]) { if (!rosterMeta.profiles[newN]) rosterMeta.profiles[newN] = rosterMeta.profiles[oldN]; delete rosterMeta.profiles[oldN]; }
+  rosterMeta.hidden = (rosterMeta.hidden || []).map(n => n === oldN ? newN : n);
+  saveState(); refreshAllViews();
+};
+/* メンバー削除：データは残し、サイト全体の一覧からは非表示にする */
+window.__siteMemberRemoved = function (name) {
+  if (!name) return;
+  if (!Array.isArray(rosterMeta.hidden)) rosterMeta.hidden = [];
+  if (!rosterMeta.hidden.includes(name)) rosterMeta.hidden.push(name);
+  miRosterInfo.members = (miRosterInfo.members || []).filter(n => n !== name);
+  saveState(); refreshAllViews();
+};
 function refreshAllViews() {
   syncRosterMembers();
+  renderRosterView();
   renderDataManager(); renderWiki();
   if (!document.getElementById("tab-expedition").classList.contains("hidden")) renderExpeditionMain();
   if (!document.getElementById("tab-wiki").classList.contains("hidden") && wikiSubTab === "tier") renderSkillTier();
@@ -6083,6 +6135,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   // ---------- render root ----------
+  let lastRosterSig = null;
   function render(){
     state.adminLoggedIn = !!(window.__siteIsAdmin && window.__siteIsAdmin());
     state.personalLoggedIn = !!(window.__siteIsPersonal && window.__siteIsPersonal());
@@ -6090,6 +6143,11 @@ window.addEventListener("DOMContentLoaded", () => {
     if(!(loadedMembers && loadedClans && loadedSettings && loadedPersonal)){
       app.innerHTML = `<div class="mi-empty" style="padding:60px 0;">⏳ Firestoreに接続中...</div>`;
       return;
+    }
+    const rosterSig = JSON.stringify([settings.members||[], settings.homeClan||'']);
+    if(rosterSig !== lastRosterSig){
+      lastRosterSig = rosterSig;
+      if(window.__siteApplyMiRoster) window.__siteApplyMiRoster({members:(settings.members||[]).slice(), homeClan:settings.homeClan||''});
     }
     captureManualDraft();
     // preserve horizontal scroll position of pill rows across full re-renders
@@ -6648,7 +6706,7 @@ window.addEventListener("DOMContentLoaded", () => {
   // ---------- admin tab ----------
   // ---------- 名簿タブ（管理者メニュー）に埋め込むクラン設定／メンバー管理／クラン管理 ----------
   function renderClanSettingsPanel(){
-    return collapsiblePanel('clanSettings', '🛡 クラン設定', `
+    return flatPanel('🛡 クラン設定', `
         <div class="mi-field">
           <label class="mi-label">自分のクラン内メンバー名（この名前の記録は個人記録にも自動で反映されます）${state.personalLoggedIn ? '' : ' 🔒'}</label>
           <div class="mi-row2">
@@ -7441,6 +7499,7 @@ window.addEventListener("DOMContentLoaded", () => {
         await saveSettings();
         setEntries(scope, getEntries(scope).filter(e=>e.name!==val));
         await persistEntries(scope);
+        if(scope==='internal' && window.__siteMemberRemoved) window.__siteMemberRemoved(val);
         showToast(`「${val}」と記録データ${dateList.length}件を削除しました`);
       }
       return;
@@ -7492,6 +7551,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if(settings.nameHistory[scope][oldName]) delete settings.nameHistory[scope][oldName];
       await saveSettings();
 
+      if(scope==='internal' && window.__siteMemberRenamed) window.__siteMemberRenamed(oldName, newName);
       showToast(`「${oldName}」を「${newName}」に変更しました`);
       return;
     }
