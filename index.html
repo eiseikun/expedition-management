@@ -10,16 +10,12 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
   const ds = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
   function seed(){
     const now = new Date();
-    const profiles = {};
     return {
-      records:[],
       wikiPages:[
         { id:"wiki-1", category:"基本攻略", title:"ねこ海賊団の掟", updatedAt:ds(now), body:"## ようこそ\n- ここは **ねこ海賊団** のクランサイトです\n- 毎日のスコアを記録して、みんなで順位を競おう\n> 管理者ログインで編集できます。\n## 基本立ち回り\n- 火力スキルを優先\n- ボス討伐前の準備を忘れずに" },
         { id:"wiki-2", category:"基本攻略", title:"曜日ボスの倒し方", updatedAt:ds(now), body:"## ポイント\n- 曜日ごとにボスが変わります\n- 得意な曜日を見つけて伸ばそう" }
       ],
-      wikiCategoryOrder:["基本攻略"], nameAliases:[],
-      bossByDay:{ "月":"月曜 クラーケン","火":"火曜 幽霊船長","水":"水曜 海坊主","木":"木曜 シーサーペント","金":"金曜 人魚の女王","土":"土曜 ゴースト艦隊","日":"日曜 大海賊レヴィ" },
-      rosterMeta:{ order:[], profiles, hidden:[] }
+      wikiCategoryOrder:["基本攻略"]
     };
   }
   function load(){ try { const t = localStorage.getItem(KEY); if (t) return JSON.parse(t); } catch(e){} return seed(); }
@@ -562,75 +558,16 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
       <section id="tab-upload" class="hidden space-y-4">
         <div id="ocrLockedView" class="bg-white rounded-lg border border-[#E5DED4] p-6 text-center space-y-3">
           <h2 class="font-title font-bold text-base">管理者専用エリア</h2>
-          <p class="text-xs text-[#6E6762] leading-relaxed">遠征スクショの読み取り・データ削除・名寄せ辞書・Wikiの更新を行うには、管理者パスワードでロックを解除してください。</p>
+          <p class="text-xs text-[#6E6762] leading-relaxed">バックアップの保存・復元を行うには、管理者パスワードでロックを解除してください。</p>
           <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-md bg-[#1E5A8C] text-white font-bold text-xs">パスワードを入力する</button>
         </div>
 
         <div id="ocrUnlockedView" class="hidden space-y-4">
           <!-- 魔物襲来OCR（廃止・非表示） -->
           
-          <!-- クラン遠征OCR（最大18枚・自軍敵軍混在・敵のみ後付け対応） -->
-          <div id="expOcrPanel" class="bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
-            <div>
-              <h3 class="font-bold text-xs">クラン遠征（PvP）スクショ一括登録（最大18枚）</h3>
-              <p class="text-[11px] text-[#6E6762] mt-0.5">自軍・敵軍のスクショを混ぜて投入OK。過去データへ敵スクショだけ後から追加も自動紐づけされます。</p>
-            </div>
-            <div id="expAttachHint" class="hidden p-2.5 rounded-md bg-[#EAF3FB] border border-[#F2D3D6] text-[11px] text-[#1E5A8C] font-bold flex items-center justify-between gap-2">
-              <span id="expAttachHintText"></span>
-              <button type="button" onclick="clearExpAttachHint()" class="text-[10px] underline shrink-0">解除</button>
-            </div>
-            <div class="grid grid-cols-2 gap-2 text-xs">
-              <div><label class="block text-[10px] font-bold text-[#6E6762] mb-1">開催日（金土日）</label><input type="date" id="expOcrDate" class="w-full border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white"></div>
-              <div><label class="block text-[10px] font-bold text-[#6E6762] mb-1">レーン（未検出時の既定）</label><select id="expOcrLane" class="w-full border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white font-bold"><option value="左">左レーン</option><option value="中">中レーン</option><option value="右">右レーン</option></select></div>
-            </div>
-            <div class="grid grid-cols-3 gap-2 text-xs">
-              <div class="col-span-2"><label class="block text-[10px] font-bold text-[#6E6762] mb-1">対戦相手クラン名（自動読取）</label><input type="text" id="expOcrOpp" placeholder="例: 対戦相手クラン名" class="w-full border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white"></div>
-              <div><label class="block text-[10px] font-bold text-[#6E6762] mb-1">勝敗</label><select id="expOcrResult" class="w-full border border-[#D8CFC2] rounded-md px-2 py-1.5 bg-white font-bold"><option value="win">勝ち</option><option value="lose">負け</option><option value="">未設定</option></select></div>
-            </div>
-            <label class="block w-full py-3.5 px-3 rounded-md border border-dashed border-[#D8CFC2] bg-[#F3F6F9] text-center cursor-pointer text-xs font-bold">
-              <input type="file" id="expOcrFile" accept="image/*" multiple class="hidden" onchange="handleExpFilesSelected(event)">
-              <span id="expOcrFileLbl" class="text-[#1E5A8C]">遠征スクショを選択（自軍・敵軍混在OK／最大18枚）</span>
-              <div class="text-[10px] text-[#6E6762] font-normal mt-0.5">自動で2枚ずつ軽量分割送信＋自動リトライするため、最大18枚でも確実に読み取れます</div>
-            </label>
-            <div id="expSelectedBar" class="hidden flex items-center justify-between text-[11px] text-[#6E6762]">
-              <span id="expSelectedCount" class="font-bold"></span>
-              <button type="button" onclick="clearExpSelectedFiles()" class="text-[#1E5A8C] font-bold hover:underline">選択クリア</button>
-            </div>
-            <button type="button" id="expRunOcrBtn" onclick="runExpOcr()" class="w-full py-2.5 rounded-md bg-[#231F1E] text-white font-bold text-xs disabled:opacity-50">AIで遠征スクショを読み取る</button>
-            <div id="expOcrDraftWrap"></div>
-          </div>
-
-          <!-- 保存済みデータ管理 -->
-          <div id="dataManagerCard" class="bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
-            <div class="border-b border-[#F0EAE0] pb-2">
-              <h3 class="font-bold text-xs">保存済みデータの修正・削除（魔物襲来・日付別）</h3>
-              <p class="text-[11px] text-[#6E6762] mt-0.5">ダメージ数値の直接修正・1件削除・指定日の一括削除ができます。</p>
-            </div>
-            <div class="flex items-center gap-2">
-              <select id="manageDateSelect" onchange="renderDataManager()" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2 py-2 bg-white"></select>
-              <button type="button" onclick="deleteAllRecordsBySelectedDate()" id="bulkDeleteDateBtn" class="shrink-0 text-xs font-bold px-3 py-2 rounded-md border border-red-200 bg-red-50 text-red-700">この日を一括削除</button>
-            </div>
-            <div id="manageDateEntriesList" class="divide-y divide-[#F0EAE0] border border-[#E5DED4] rounded-md max-h-72 overflow-y-auto"></div>
-          </div>
-
-          <!-- 名寄せ辞書 -->
-          <div class="bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <h3 class="font-bold text-xs">名前変換（名寄せ・改名対応）辞書</h3>
-                <p class="text-[11px] text-[#6E6762] mt-0.5">魔物襲来・クラン遠征・装備すべてに共通適用されます。</p>
-              </div>
-              <button type="button" onclick="addEmptyAliasRow()" class="shrink-0 text-xs font-bold px-2.5 py-1 rounded border border-[#E5DED4] bg-[#F3F6F9]">＋ 追加</button>
-            </div>
-            <div id="aliasRowsContainer" class="space-y-2"></div>
-            <div class="pt-2 border-t border-[#F0EAE0]">
-              <button type="button" onclick="applyAliasesToHistory()" class="w-full py-2 px-3 rounded-md border border-[#E5DED4] bg-[#F8F5F0] font-bold text-xs">過去の保存済み記録（魔物襲来・遠征・装備）に一括適用</button>
-            </div>
-          </div>
-
           <!-- バックアップ -->
           <div class="bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
-            <div><h3 class="font-bold text-xs">データのバックアップ・復元</h3><p class="text-[11px] text-[#6E6762] mt-0.5">全データ（魔物襲来・遠征・装備・名簿・Wiki）をJSON保存・復元できます。</p></div>
+            <div><h3 class="font-bold text-xs">データのバックアップ・復元</h3><p class="text-[11px] text-[#6E6762] mt-0.5">Wiki・スキルTier表をJSON保存・復元できます（魔物襲来・名簿・遠征はクラウド保存のため対象外）。</p></div>
             <div class="flex gap-2">
               <button type="button" onclick="exportBackupJson()" class="flex-1 py-2 px-3 rounded-md bg-[#231F1E] text-white font-bold text-xs">バックアップを保存</button>
               <label class="flex-1 py-2 px-3 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] font-bold text-xs text-center cursor-pointer">
@@ -826,25 +763,7 @@ const CLAN_CONFIG = {
   tierSubmissionsEndpoint: "/api/tier-submissions"
 };
 const DAYS_ORDER = ["月","火","水","木","金","土","日"];
-const LANES = ["左","中","右"];
-const UNIT_MAP = { "":1, K:1e3, M:1e6, B:1e9, T:1e12, E:1e15, QA:1e15, QI:1e18 };
-const EQUIP_SLOTS = [
-  { key:"weapon", label:"武器", short:"武" }, { key:"armor", label:"鎧", short:"鎧" },
-  { key:"ring", label:"指輪", short:"指" }, { key:"helm", label:"兜", short:"兜" },
-  { key:"neck", label:"首飾り", short:"首" }, { key:"boots", label:"靴", short:"靴" }
-];
-const SERIES_OPTS = ["ド","神","グ",""];
-const TIER_OPTS = ["1軍","2軍","3軍"];
 const ENEMY_TIER_OPTS = ["主力","2軍","第三",""];
-const STYLE_DIST = ["近距離","中距離","遠距離"];
-const STYLE_PRIO = ["攻撃優先","取得優先","移動優先","バランス"];
-const BOUNCE_OPTS = ["跳ね返り+4","跳ね返り+2","跳ね返りなし"];
-const DEFAULT_MASTERS = {
-  chars: ["孫悟空","トール","ドラキュラ","ロラ","セラフ","ニンジャ"],
-  skinsByChar: {},
-  pets: ["火龍","雷精霊","氷フェニックス","聖獣ユニコーン"],
-  runes: ["復活の祝福","会心強化","連撃の刻印","吸血の刻印","無敵バリア","範囲拡大"]
-};
 const ACCESS_TOKEN_KEY = "nekopirate_access_token_v1";
 
 /* --- 状態 --- */
@@ -861,11 +780,6 @@ let isPersonalAuthenticated = sessionStorage.getItem("nekopirate_personal_auth")
 if (!isPersonalAuthenticated) sessionStorage.removeItem("nekopirate_personal_auth");
 window.__siteIsPersonal = () => isPersonalAuthenticated;
 window.__siteIsAdmin = () => !!isAdminAuthenticated;
-/* 遠征で「クラン外（非表示）」になっているメンバー名（サーバーデータ読み込み前は null） */
-window.__siteExpOutsideNames = function () {
-  if (typeof hasLoadedFromServer === "undefined" || !hasLoadedFromServer) return null;
-  return (Array.isArray(rosterMeta.hidden) ? rosterMeta.hidden : []).filter(Boolean);
-};
 window.__sitePersonalLogin = async function (pw) {
   let h = "";
   try { h = await sha256Hex(pw); } catch (e) {}
@@ -878,7 +792,7 @@ window.__sitePersonalLogin = async function (pw) {
     sessionStorage.setItem("nekopirate_admin_via_personal", "true");
     sessionStorage.setItem("nekopirate_admin_auth", "true");
     sessionStorage.setItem("nekopirate_admin_token", pw);
-    skillTierSearch = ""; expEquipSearch = "";
+    skillTierSearch = "";
     updateAdminUI();
     await loadStateFromServer();
   } else {
@@ -913,21 +827,18 @@ function openMiPersonal() {
 }
 let adminPassToken = sessionStorage.getItem("nekopirate_admin_token") || sessionStorage.getItem("nekopirate_admin_pass_tmp") || "";
 
-let records = [];
 let wikiPages = [{ id:"wiki-1", category:"基本攻略", title:"魔物襲来 基本立ち回り", updatedAt:"2026-11-24", body:"## 基本\n- 火力スキル優先" }];
 let wikiCategoryOrder = safeJson("nekopirate_wiki_cat_order_v1", []);
 const WIKI_CAT_COLLAPSED_KEY = "nekopirate_wiki_cat_collapsed_v1";
 let wikiCollapsedCats = safeJson(WIKI_CAT_COLLAPSED_KEY, {});
 let wikiImages = safeJson("nekopirate_wiki_images_v1", {});
-let nameAliases = [];
 let bossByDay = { ...CLAN_CONFIG.defaultBossByDay };
-let rosterMeta = { order:[CLAN_CONFIG.leaderName], profiles:{ [CLAN_CONFIG.leaderName]:{ role:"リーダー", note:"" } }, hidden:[] };
 
 // 遠征データ
-let expRecords = [];   // 自軍戦績
-let expEquips = {};    // 個人装備（tier: 1軍/2軍/3軍 含む）
-let expMasters = null; // マスタ
-let expMatches = {};   // 試合メタ＆敵軍データ（key = date|opponent|lane）
+   // 自軍戦績
+    // 個人装備（tier: 1軍/2軍/3軍 含む）
+ // マスタ
+   // 試合メタ＆敵軍データ（key = date|opponent|lane）
 let skillTiers = null; // スキルTier表データ
 let wikiSubTab = "wiki"; // "wiki" | "tier"
 
@@ -935,13 +846,9 @@ let currentWikiPageId = null;
 let syncSaveTimer = null, pendingDeleteWikiId = null;
 
 // 遠征UI状態
-let expSubTab = "analysis"; // analysis | equip | raw | master
-let expViewMode = "ranking"; // ranking | rounds
-let expPeriod = "30", expLaneF = "ALL", expOwnTierF = "ALL", expEnemyTierF = "ALL", expResF = "ALL";
-let expSortKey = "totalIndex", expSortDir = "desc";
-let expEquipQuickMode = false, expEquipSearch = "", expRawLaneF = "ALL", expRawSide = "own", expRawCardSide = {};
-let expSelectedFiles = [], expDraftSheets = [], expAiCache = "";
-let expAttachTarget = null; // { date, opponent, lane, result }
+ // analysis | equip | raw | master
+ // ranking | rounds
+ // { date, opponent, lane, result }
 
 // 週別アーカイブUI状態
 
@@ -954,10 +861,6 @@ function getTodayDateStr() {
   const d = getGameNow();
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
-function getDayChar(ymd) {
-  const m = String(ymd||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? (["日","月","火","水","木","金","土"][new Date(+m[1], +m[2]-1, +m[3]).getDay()] || "") : "";
-}
 function daysSince(ymd) {
   const m = String(ymd||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return 999;
@@ -965,69 +868,6 @@ function daysSince(ymd) {
   const todayUtc = Date.UTC(+tm[1], +tm[2]-1, +tm[3]);
   const recUtc = Date.UTC(+m[1], +m[2]-1, +m[3]);
   return Math.floor((todayUtc - recUtc) / 86400000);
-}
-function parseNum(v) {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  const m = String(v||"").replace(/,/g,"").trim().toUpperCase().match(/^([0-9]+(?:\.[0-9]+)?)\s*(QI|QA|E|T|B|M|K)?$/);
-  return m ? (parseFloat(m[1]) || 0) * (UNIT_MAP[m[2] || ""] || 1) : 0;
-}
-function fmtNum(v) {
-  if (!v || v <= 0 || !Number.isFinite(v)) return "0";
-  if (v >= 1e18) return (v/1e18).toFixed(2) + "Qi";
-  if (v >= 1e15) return (v/1e15).toFixed(2) + "E";
-  if (v >= 1e12) return (v/1e12).toFixed(2) + "T";
-  if (v >= 1e9)  return (v/1e9).toFixed(2) + "B";
-  if (v >= 1e6)  return (v/1e6).toFixed(2) + "M";
-  if (v >= 1e3)  return (v/1e3).toFixed(2) + "K";
-  return Math.round(v).toLocaleString();
-}
-function matchKey(date, opponent, lane) { return `${date || "不明"}|${String(opponent || "").trim()}|${lane || ""}`; }
-function isPlayerHidden(name) { return Array.isArray(rosterMeta.hidden) && rosterMeta.hidden.includes(name); }
-function resolveCanonicalName(raw) {
-  const t = String(raw || "").trim();
-  if (!t) return "";
-  const rule = nameAliases.find(a => a && a.from && a.to && a.from.trim() === t);
-  return rule ? rule.to.trim() : t;
-}
-function getMasters() {
-  const m = expMasters && typeof expMasters === "object" ? expMasters : {};
-  return {
-    chars: m.chars?.length ? m.chars : DEFAULT_MASTERS.chars,
-    skinsByChar: (m.skinsByChar && typeof m.skinsByChar === "object") ? m.skinsByChar : {},
-    pets:  m.pets?.length  ? m.pets  : DEFAULT_MASTERS.pets,
-    runes: m.runes?.length ? m.runes : DEFAULT_MASTERS.runes
-  };
-}
-function getSkinsForChar(charName) {
-  const c = String(charName || "").trim();
-  if (!c) return [];
-  const map = getMasters().skinsByChar || {};
-  return Array.isArray(map[c]) ? map[c] : [];
-}
-function parseStarVal(v, max) {
-  if (v === "" || v === null || v === undefined) return null;
-  const n = Number(v);
-  if (!Number.isFinite(n)) return null;
-  return Math.max(0, Math.min(max, Math.floor(n)));
-}
-function fmtStarSuffix(v) {
-  return (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))) ? `☆${Number(v)}` : "";
-}
-function starSelectOpts(max, val) {
-  const cur = parseStarVal(val, max);
-  let h = `<option value=""${cur === null ? ' selected' : ''}>☆-</option>`;
-  for (let i = 0; i <= max; i++) {
-    h += `<option value="${i}"${cur === i ? ' selected' : ''}>☆${i}</option>`;
-  }
-  return h;
-}
-function fmtCharWithSkinsHtml(lbl, c, cStar, skins, skinStars) {
-  if (!c) return "";
-  const skArr = Array.isArray(skins) ? skins : [];
-  const stArr = Array.isArray(skinStars) ? skinStars : [];
-  const skDisp = skArr.map((sk, idx) => sk ? `${esc(sk)}${fmtStarSuffix(stArr[idx])}` : "").filter(Boolean);
-  const cs = fmtStarSuffix(cStar);
-  return `<span class="px-1.5 py-0.5 rounded bg-[#F3F6F9] border border-[#E5DED4] text-[#231F1E]"><strong>${lbl}:</strong>${esc(c)}${cs ? `<span class="text-[#C88A04] font-bold">${cs}</span>` : ""}${skDisp.length ? `<span class="text-[#6E6762]">(${skDisp.join("・")})</span>` : ""}</span>`;
 }
 
 /* --- URLトークン読み取り --- */
@@ -1047,15 +887,14 @@ function fmtCharWithSkinsHtml(lbl, c, cStar, skins, skinStars) {
 function getSavedToken() { try { return localStorage.getItem(ACCESS_TOKEN_KEY) || ""; } catch { return ""; } }
 
 /* --- サーバー同期（差分マージ保存＆データ消失防止ガード） --- */
-const PAYLOAD_KEYS = [
-  "records", "wikiPages", "wikiCategoryOrder", "nameAliases", "bossByDay", "rosterMeta",
-  "expeditionRecords", "expeditionEquips", "expeditionMasters", "expeditionMatches", "skillTiers"
-];
-const MAP_MERGE_KEYS = ["expeditionEquips", "expeditionMatches"];
+const PAYLOAD_KEYS = ["wikiPages", "wikiCategoryOrder", "skillTiers"];
+/* 旧「魔物襲来スコア」「名寄せ辞書」「名簿補足」「旧遠征の戦績・装備・敵データ」は廃止。保存時にサーバー側からも取り除く */
+const LEGACY_PAYLOAD_KEYS = ["records", "nameAliases", "bossByDay", "rosterMeta", "expeditionRecords", "expeditionEquips", "expeditionMasters", "expeditionMatches"];
+const MAP_MERGE_KEYS = [];
 
 let hasLoadedFromServer = false;
 let lastSyncedSnapshot = {};
-let lastSyncedMaps = { expeditionEquips: {}, expeditionMatches: {} };
+let lastSyncedMaps = {};
 let isPushingToServer = false;
 let pendingAutoPush = false;
 let syncStatusResetTimer = null;
@@ -1082,14 +921,7 @@ function _setSyncIndicator(state) {
 }
 
 function buildPayload() {
-  return {
-    records, wikiPages, wikiCategoryOrder, nameAliases, bossByDay, rosterMeta,
-    expeditionRecords: expRecords,
-    expeditionEquips: expEquips,
-    expeditionMasters: expMasters,
-    expeditionMatches: expMatches,
-    skillTiers: skillTiers
-  };
+  return { wikiPages, wikiCategoryOrder, skillTiers };
 }
 
 function captureSyncedSnapshot(payloadObj) {
@@ -1097,13 +929,7 @@ function captureSyncedSnapshot(payloadObj) {
   const snap = {};
   PAYLOAD_KEYS.forEach(k => { snap[k] = JSON.stringify(p[k] ?? null); });
   lastSyncedSnapshot = snap;
-  lastSyncedMaps = { expeditionEquips: {}, expeditionMatches: {} };
-  MAP_MERGE_KEYS.forEach(k => {
-    const obj = (p[k] && typeof p[k] === "object") ? p[k] : {};
-    const m = {};
-    Object.keys(obj).forEach(subKey => { m[subKey] = JSON.stringify(obj[subKey]); });
-    lastSyncedMaps[k] = m;
-  });
+  lastSyncedMaps = {};
 }
 
 function getChangedPayloadKeys(localPayload) {
@@ -1111,54 +937,21 @@ function getChangedPayloadKeys(localPayload) {
   return PAYLOAD_KEYS.filter(k => JSON.stringify(p[k] ?? null) !== lastSyncedSnapshot[k]);
 }
 
-function _mergeMapField(keyName, remoteMap, localMap) {
-  const baseMap = lastSyncedMaps[keyName] || {};
-  const merged = { ...(remoteMap && typeof remoteMap === "object" ? remoteMap : {}) };
-  const loc = (localMap && typeof localMap === "object") ? localMap : {};
-  const allSubKeys = new Set([...Object.keys(baseMap), ...Object.keys(loc)]);
-  allSubKeys.forEach(sk => {
-    const inBase = Object.prototype.hasOwnProperty.call(baseMap, sk);
-    const inLoc = Object.prototype.hasOwnProperty.call(loc, sk);
-    const locStr = inLoc ? JSON.stringify(loc[sk]) : null;
-    if (inLoc && (!inBase || locStr !== baseMap[sk])) {
-      merged[sk] = loc[sk];
-    } else if (!inLoc && inBase) {
-      delete merged[sk];
-    }
-  });
-  return merged;
-}
-
 function _applyMergedRemoteToLocal(merged, changedKeys) {
   const changedSet = new Set(changedKeys || []);
-  if (!changedSet.has("records") && Array.isArray(merged.records)) records = merged.records;
   if (!changedSet.has("wikiPages") && Array.isArray(merged.wikiPages) && merged.wikiPages.length) wikiPages = merged.wikiPages;
   if (!changedSet.has("wikiCategoryOrder") && Array.isArray(merged.wikiCategoryOrder)) wikiCategoryOrder = merged.wikiCategoryOrder;
-  if (!changedSet.has("nameAliases") && Array.isArray(merged.nameAliases)) nameAliases = merged.nameAliases;
-  if (!changedSet.has("bossByDay") && merged.bossByDay && typeof merged.bossByDay === "object") bossByDay = merged.bossByDay;
-  if (!changedSet.has("rosterMeta") && merged.rosterMeta && typeof merged.rosterMeta === "object") {
-    rosterMeta = merged.rosterMeta;
-    if (!Array.isArray(rosterMeta.hidden)) rosterMeta.hidden = [];
-  }
-  if (!changedSet.has("expeditionRecords") && Array.isArray(merged.expeditionRecords)) expRecords = merged.expeditionRecords;
-  if (merged.expeditionEquips && typeof merged.expeditionEquips === "object") expEquips = merged.expeditionEquips;
-  if (!changedSet.has("expeditionMasters") && merged.expeditionMasters) expMasters = merged.expeditionMasters;
-  if (merged.expeditionMatches && typeof merged.expeditionMatches === "object") expMatches = merged.expeditionMatches;
   if (!changedSet.has("skillTiers") && merged.skillTiers && typeof merged.skillTiers === "object") skillTiers = merged.skillTiers;
 }
 
 function _saveLocalCache() {
   try {
-    localStorage.setItem("nekopirate_records_v2", JSON.stringify(records));
     localStorage.setItem("nekopirate_wiki_v2", JSON.stringify(wikiPages));
     localStorage.setItem("nekopirate_wiki_cat_order_v1", JSON.stringify(wikiCategoryOrder));
     localStorage.setItem("nekopirate_wiki_images_v1", JSON.stringify(wikiImages));
-    localStorage.setItem("nekopirate_name_aliases_v1", JSON.stringify(nameAliases));
-    localStorage.setItem("nekopirate_boss_names_v1", JSON.stringify(bossByDay));
-    localStorage.setItem("nekopirate_roster_meta_v1", JSON.stringify(rosterMeta));
     if (skillTiers) localStorage.setItem("nekopirate_skill_tiers_v1", JSON.stringify(skillTiers));
-    localStorage.setItem("nekopirate_exp_equips_v1", JSON.stringify(expEquips || {}));
-    if (expMasters) localStorage.setItem("nekopirate_exp_masters_v1", JSON.stringify(expMasters));
+    // 廃止した旧データのキャッシュも掃除する
+    ["nekopirate_records_v2","nekopirate_name_aliases_v1","nekopirate_boss_names_v1","nekopirate_roster_meta_v1","nekopirate_exp_equips_v1","nekopirate_exp_masters_v1"].forEach(k => localStorage.removeItem(k));
   } catch {}
 }
 
@@ -1216,25 +1009,11 @@ async function pushStateToServer(immediate, opts) {
 
       const merged = { ...remotePayload };
       changedKeys.forEach(k => {
-        if (MAP_MERGE_KEYS.includes(k)) {
-          merged[k] = _mergeMapField(k, remotePayload[k], localPayload[k]);
-        } else {
-          merged[k] = localPayload[k];
-        }
+        merged[k] = localPayload[k];
       });
 
-      // 空データによる意図しない全消去ガード
-      const remoteEqCnt = (remotePayload.expeditionEquips && typeof remotePayload.expeditionEquips === "object") ? Object.keys(remotePayload.expeditionEquips).length : 0;
-      const mergedEqCnt = (merged.expeditionEquips && typeof merged.expeditionEquips === "object") ? Object.keys(merged.expeditionEquips).length : 0;
-      if (remoteEqCnt > 0 && mergedEqCnt === 0) {
-        throw new Error("サーバー上の個人装備データを空で上書きしようとしたため保存を中止しました。画面を再読み込みしてください。");
-      }
-      if (remotePayload.expeditionMasters && !merged.expeditionMasters) {
-        throw new Error("サーバー上の遠征マスタを空で上書きしようとしたため保存を中止しました。画面を再読み込みしてください。");
-      }
-      if (Array.isArray(remotePayload.records) && remotePayload.records.length >= 10 && Array.isArray(merged.records) && merged.records.length === 0) {
-        throw new Error("サーバー上の魔物襲来スコアを全消去しようとしたため保存を中止しました。画面を再読み込みしてください。");
-      }
+      // 廃止した旧データはサーバー側からも取り除く
+      LEGACY_PAYLOAD_KEYS.forEach(k => { delete merged[k]; });
 
       payloadToSend = merged;
     }
@@ -1287,26 +1066,14 @@ async function loadStateFromServer() {
     if (res.status === 403) { showAccessLockScreen(data.error); return; }
     if (!res.ok) return;
     const p = data.payload || {};
-    if (Array.isArray(p.records)) records = p.records;
     if (Array.isArray(p.wikiPages) && p.wikiPages.length) { wikiPages = p.wikiPages; currentWikiPageId = null; }
     if (Array.isArray(p.wikiCategoryOrder)) wikiCategoryOrder = p.wikiCategoryOrder;
-    if (Array.isArray(p.nameAliases)) nameAliases = p.nameAliases;
-    if (p.bossByDay && typeof p.bossByDay === "object") bossByDay = p.bossByDay;
-    if (p.rosterMeta && typeof p.rosterMeta === "object") {
-      rosterMeta = p.rosterMeta;
-      if (!Array.isArray(rosterMeta.hidden)) rosterMeta.hidden = [];
-    }
-    if (Array.isArray(p.expeditionRecords)) expRecords = p.expeditionRecords;
-    if (p.expeditionEquips && typeof p.expeditionEquips === "object") expEquips = p.expeditionEquips;
-    if (p.expeditionMasters) expMasters = p.expeditionMasters;
-    if (p.expeditionMatches && typeof p.expeditionMatches === "object") expMatches = p.expeditionMatches;
     if (p.skillTiers && typeof p.skillTiers === "object") { skillTiers = p.skillTiers; skillTierActiveBoardId = ""; }
 
     hasLoadedFromServer = true;
     captureSyncedSnapshot();
     _saveLocalCache();
     refreshAllViews();
-    renderAliasRows();
   } catch (e) {
     console.warn("データ取得エラー:", e);
   }
@@ -1346,7 +1113,6 @@ function switchTab(tab, fromNav) {
   syncPersonalBtn();
   if (tab === "roster") renderRosterView();
   if (tab === "expedition") renderExpeditionMain();
-  if (tab === "upload") { renderAliasRows(); renderDataManager(); }
   if (tab === "wiki") {
     renderWiki();
     if (wikiSubTab === "tier") renderSkillTier();
@@ -1376,7 +1142,7 @@ async function verifyAdminPassword() {
     isAdminAuthenticated = true; adminPassToken = pw;
     sessionStorage.setItem("nekopirate_admin_auth", "true");
     sessionStorage.setItem("nekopirate_admin_token", pw);
-    skillTierSearch = ""; expEquipSearch = "";
+    skillTierSearch = "";
     updateAdminUI(); closeAuthModal();
     await loadStateFromServer();
   } else document.getElementById("authErrorMsg").classList.remove("hidden");
@@ -1423,23 +1189,6 @@ function updateAdminUI() {
 }
 
 /* --- 共通リフレッシュ --- */
-function syncRosterMembers() {
-  if (!rosterMeta.order) rosterMeta.order = [];
-  if (!rosterMeta.profiles) rosterMeta.profiles = {};
-  if (!Array.isArray(rosterMeta.hidden)) rosterMeta.hidden = [];
-  const all = new Set([...records.map(r => r.player), ...expRecords.map(r => r.player), ...Object.keys(expEquips || {})]);
-  all.forEach(n => { if (n && !rosterMeta.order.includes(n)) rosterMeta.order.push(n); });
-  // メンバー管理の名簿を優先：並び順はメンバー管理に合わせ、登録済みの人は非表示扱いにしない
-  const mem = miRosterInfo.members || [];
-  if (mem.length) {
-    mem.forEach(n => { if (n && !rosterMeta.order.includes(n)) rosterMeta.order.push(n); });
-    rosterMeta.order = [...mem, ...rosterMeta.order.filter(n => !mem.includes(n))];
-    // 表示チェックON＝クラン内 → 遠征でも表示 / チェックOFF＝クラン外 → 遠征では非表示
-    const outside = new Set(miRosterInfo.hiddenMembers || []);
-    rosterMeta.hidden = rosterMeta.hidden.filter(n => !mem.includes(n));
-    mem.forEach(n => { if (outside.has(n) && !rosterMeta.hidden.includes(n)) rosterMeta.hidden.push(n); });
-  }
-}
 window.__siteApplyMiRoster = function (info) {
   miRosterInfo = {
     members: Array.isArray(info && info.members) ? info.members.slice() : [],
@@ -1447,58 +1196,11 @@ window.__siteApplyMiRoster = function (info) {
     hiddenMembers: Array.isArray(info && info.hiddenMembers) ? info.hiddenMembers.slice() : [],
     homeClan: (info && info.homeClan) || ""
   };
-  const before = JSON.stringify([rosterMeta.order, rosterMeta.hidden]);
-  syncRosterMembers();
   renderRosterView();
-  if (before !== JSON.stringify([rosterMeta.order, rosterMeta.hidden])) {
-    if (isAdminAuthenticated && typeof hasLoadedFromServer !== "undefined" && hasLoadedFromServer) saveState();
-    refreshAllViews();
-  }
-};
-/* メンバー改名：記録・装備・名簿・名寄せ辞書をまとめて新しい名前へ */
-window.__siteMemberRenamed = function (oldN, newN) {
-  if (!oldN || !newN || oldN === newN) return;
-  if (!nameAliases.some(a => a && a.from === oldN && a.to === newN)) nameAliases.push({ from: oldN, to: newN });
-  records.forEach(r => { if (r.player === oldN) r.player = newN; });
-  expRecords.forEach(r => { if (r.player === oldN) r.player = newN; });
-  if (expEquips && expEquips[oldN]) { if (!expEquips[newN]) expEquips[newN] = expEquips[oldN]; delete expEquips[oldN]; }
-  rosterMeta.order = (rosterMeta.order || []).map(n => n === oldN ? newN : n).filter((n, i, a) => a.indexOf(n) === i);
-  if (rosterMeta.profiles && rosterMeta.profiles[oldN]) { if (!rosterMeta.profiles[newN]) rosterMeta.profiles[newN] = rosterMeta.profiles[oldN]; delete rosterMeta.profiles[oldN]; }
-  rosterMeta.hidden = (rosterMeta.hidden || []).map(n => n === oldN ? newN : n);
-  saveState(); refreshAllViews();
-};
-/* メンバー削除の確認画面用：そのメンバーの保存データの内訳 */
-window.__siteMemberDataSummary = function (name) {
-  const own = expRecords.filter(r => r && r.player === name);
-  return {
-    legacyRecords: records.filter(r => r && r.player === name).length,
-    expRecords: own.length,
-    expDates: new Set(own.map(r => r.date)).size,
-    equip: !!(expEquips && expEquips[name]),
-    profile: !!(rosterMeta.profiles && rosterMeta.profiles[name]),
-    aliases: nameAliases.filter(a => a && (a.from === name || a.to === name)).length
-  };
-};
-/* メンバー削除：サイトに保存されたそのメンバーのデータをすべて削除する */
-window.__siteMemberRemoved = function (name) {
-  if (!name) return;
-  records = records.filter(r => !(r && r.player === name));
-  expRecords = expRecords.filter(r => !(r && r.player === name));
-  if (expEquips && expEquips[name]) delete expEquips[name];
-  if (rosterMeta.profiles && rosterMeta.profiles[name]) delete rosterMeta.profiles[name];
-  rosterMeta.order = (rosterMeta.order || []).filter(n => n !== name);
-  rosterMeta.hidden = (rosterMeta.hidden || []).filter(n => n !== name);
-  nameAliases = nameAliases.filter(a => !(a && (a.from === name || a.to === name)));
-  miRosterInfo.members = (miRosterInfo.members || []).filter(n => n !== name);
-  miRosterInfo.visibleMembers = Array.isArray(miRosterInfo.visibleMembers) ? miRosterInfo.visibleMembers.filter(n => n !== name) : null;
-  miRosterInfo.hiddenMembers = (miRosterInfo.hiddenMembers || []).filter(n => n !== name);
-  saveState(); refreshAllViews();
 };
 function refreshAllViews() {
-  syncRosterMembers();
   renderRosterView();
-  renderDataManager(); renderWiki();
-  if (!document.getElementById("tab-expedition").classList.contains("hidden")) renderExpeditionMain();
+  renderWiki();
   if (!document.getElementById("tab-wiki").classList.contains("hidden") && wikiSubTab === "tier") renderSkillTier();
 }
 
@@ -1520,955 +1222,20 @@ function refreshAllViews() {
    ・敵スクショ後付け自動紐づけ＆条件フィルタ
    ・ラウンド一覧表＆装備クイック一括編集
    ===================================================================== */
-function getLinkedMembers() {
-  syncRosterMembers();
-  return rosterMeta.order.filter(n => !isPlayerHidden(n)).map(name => ({
-    name, role: rosterMeta.profiles[name]?.role || "", eq: expEquips[name] || null
-  }));
-}
-function seriesBadge(short, val) {
-  const cls = val==="ド"?"bg-[#EAF3FB] text-[#174A73] border-[#F2D3D6]":val==="神"?"bg-[#EEF4FC] text-[#2A5A9E] border-[#CBDDF5]":val==="グ"?"bg-[#EDF7F1] text-[#236B43] border-[#C8E6D4]":"bg-[#F3EFE8] text-[#9E958C] border-[#E5DED4]";
-  return `<span class="px-1 py-0.5 rounded border text-[9px] font-bold ${cls}">${short}:${val||'-'}</span>`;
-}
-function calcLaneOwnSummary(rows) {
-  let sumPower = 0, sumStars = 0;
-  const tiers = { "1軍":0, "2軍":0, "3軍":0 };
-  rows.forEach(r => {
-    const eq = expEquips[r.player];
-    if (eq) {
-      sumPower += parseNum(eq.power);
-      sumStars += Number(eq.mythicStars) || 0;
-      if (tiers[eq.tier] !== undefined) tiers[eq.tier]++;
-    }
-  });
-  let autoTier = "";
-  if (tiers["1軍"] >= 3) autoTier = "1軍";
-  else if (tiers["2軍"] >= 3) autoTier = "2軍";
-  else if (tiers["3軍"] >= 3) autoTier = "3軍";
-  return { sumPower, sumStars, autoTier };
-}
 
-function computeExpeditionAnalytics() {
-  const days = expPeriod === "ALL" ? 0 : Number(expPeriod) || 30;
-  let cutoff = "";
-  if (days > 0) {
-    const dt = new Date(Date.now() - days * 86400000);
-    cutoff = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
-  }
-  const laneGroups = new Map();
-  expRecords.forEach(r => {
-    if (!r || !r.player || isPlayerHidden(r.player)) return;
-    if (cutoff && String(r.date||"") < cutoff) return;
-    if (expLaneF !== "ALL" && r.lane !== expLaneF) return;
-    const k = matchKey(r.date, r.opponent, r.lane);
-    if (!laneGroups.has(k)) laneGroups.set(k, []);
-    laneGroups.get(k).push(r);
-  });
-
-  const pMap = new Map();
-  laneGroups.forEach((rows, k) => {
-    const meta = expMatches[k] || {};
-    const laneRes = meta.result || rows[0]?.result || "";
-    const enemyTier = meta.enemyTier || "";
-    const laneOwnTier = meta.ownTier || calcLaneOwnSummary(rows).autoTier || "";
-
-    if (expResF !== "ALL" && laneRes !== expResF) return;
-    if (expEnemyTierF !== "ALL") {
-      if (expEnemyTierF === "NONE" && enemyTier) return;
-      if (expEnemyTierF !== "NONE" && enemyTier !== expEnemyTierF) return;
-    }
-
-    const totalDmg = rows.reduce((a,r)=>a+parseNum(r.damageVal??r.damageStr), 0) || 1;
-    const totalTank = rows.reduce((a,r)=>a+parseNum(r.takenVal??r.takenStr)+parseNum(r.healVal??r.healStr), 0) || 1;
-    // 戦闘力は考慮せず、赤聖物★数のみをスペック基準（期待シェア）に使用（未登録はレーン平均で補完）
-    const stars = rows.map(r => Number(expEquips[r.player]?.mythicStars) || 0);
-    const validStars = stars.filter(s => s > 0);
-    const avgStar = validStars.length ? (validStars.reduce((a,b)=>a+b, 0) / validStars.length) : 1;
-    const effStars = stars.map(s => s > 0 ? s : avgStar);
-    const sumEffStars = effStars.reduce((a,b)=>a+b, 0) || 1;
-
-    rows.forEach((r, idx) => {
-      const eq = expEquips[r.player] || null;
-      // その試合（レーン）で何軍だったかを最優先で使用（未設定レーンのみ個人装備の軍にフォールバック）
-      const matchOwnTier = laneOwnTier || eq?.tier || "未設定";
-      if (expOwnTierF !== "ALL" && matchOwnTier !== expOwnTierF) return;
-
-      const dmg = parseNum(r.damageVal ?? r.damageStr);
-      const taken = parseNum(r.takenVal ?? r.takenStr);
-      const heal = parseNum(r.healVal ?? r.healStr);
-      const tank = taken + heal;
-      const survPct = Math.max(0, Math.min(100, Number(r.survivalPct) || 0));
-      const dmgShare = (Number(r.damagePct) > 0) ? Number(r.damagePct) : (dmg / totalDmg) * 100;
-      const tankShare = (tank / totalTank) * 100;
-      const expectedShare = (effStars[idx] / sumEffStars) * 100;
-      const expRatio = expectedShare > 0 ? (dmgShare / expectedShare) * 100 : 100;
-
-      // 自軍の軍倍率（1軍優遇）は撤廃しフラット評価。敵の格のみ控えめに補正
-      const enemyTierWeight = enemyTier === "主力" ? 1.10 : enemyTier === "2軍" ? 1.00 : enemyTier === "第三" ? 0.92 : 1.00;
-
-      if (!pMap.has(r.player)) {
-        pMap.set(r.player, {
-          player: r.player, eq, count: 0, tierCounts: {},
-          sumDmg: 0, sumDmgShare: 0, sumExpRatio: 0, sumTankShare: 0, sumSurvPct: 0, sumWeightedIdx: 0,
-          logs: []
-        });
-      }
-      const c = pMap.get(r.player);
-      // 聖物期待比を主軸にし、強者同席によるシェア低下の不利を吸収しつつ耐久・生存も評価
-      const matchIdx = (Math.min(220, expRatio) * 0.70 + dmgShare * 1.10 + tankShare * 1.40 + survPct * 0.40) * enemyTierWeight;
-      c.count++;
-      c.tierCounts[matchOwnTier] = (c.tierCounts[matchOwnTier] || 0) + 1;
-      c.sumDmg += dmg;
-      c.sumDmgShare += dmgShare;
-      c.sumExpRatio += expRatio;
-      c.sumTankShare += tankShare;
-      c.sumSurvPct += survPct;
-      c.sumWeightedIdx += matchIdx;
-      c.logs.push({ ...r, _dmg:dmg, _dmgShare:dmgShare, _expRatio:expRatio, _tankShare:tankShare, _survPct:survPct, _ownTier:matchOwnTier, _enemyTier:enemyTier, _res:laneRes, _matchIdx:Math.round(matchIdx) });
-    });
-  });
-
-  const list = Array.from(pMap.values()).map(c => {
-    c.logs.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
-    const tcEntries = Object.entries(c.tierCounts).sort((a,b) => b[1] - a[1] || TIER_OPTS.indexOf(a[0]) - TIER_OPTS.indexOf(b[0]));
-    const mainTier = tcEntries[0]?.[0] || c.eq?.tier || "未設定";
-    const tierSummary = tcEntries.length > 1
-      ? tcEntries.map(([t, n]) => `${t}${n}`).join("/")
-      : mainTier;
-    return {
-      player: c.player, tier: mainTier, tierSummary, tierCounts: c.tierCounts, eq: c.eq, count: c.count,
-      avgDmg: c.sumDmg / c.count,
-      avgDmgShare: c.sumDmgShare / c.count,
-      avgExpRatio: c.sumExpRatio / c.count,
-      avgTankShare: c.sumTankShare / c.count,
-      avgSurvPct: c.sumSurvPct / c.count,
-      totalIndex: Math.round(c.sumWeightedIdx / c.count),
-      logs: c.logs
-    };
-  });
-
-  // 1軍出場勢の平均を基準に、2軍主体の「昇格候補」を判定
-  const t1 = list.filter(x => x.tier === "1軍");
-  const t1Avg = t1.length ? t1.reduce((a,x)=>a+x.totalIndex,0) / t1.length : 0;
-  list.forEach(x => {
-    x.promoteCandidate = (x.tier === "2軍" && t1Avg > 0 && x.totalIndex >= t1Avg * 0.95);
-  });
-  return list;
-}
 
 function renderExpeditionMain() { mountCatExpedition(); }
-function _legacyRenderExpeditionMain() {
-  const sec = document.getElementById("tab-expedition");
-  const tabs = [{ id:"analysis", label:"分析" }, { id:"equip", label:"個人装備" }, { id:"raw", label:"生データ" }];
-  if (isAdminAuthenticated) tabs.push({ id:"master", label:"マスタ" });
 
-  sec.innerHTML =
-    `<div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-2.5">
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <div class="flex items-center gap-1.5"><h2 class="text-sm font-bold">クラン遠征（PvP）</h2><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EAF3FB] text-[#1E5A8C] border border-[#F2D3D6]">レーン軍別×期待値分析</span></div>
-          <p class="text-[10px] text-[#6E6762] mt-0.5">自軍バイアスなし・聖物期待比主軸で1〜3軍を公平評価＆装備構成を可視化</p>
-        </div>
-        <span class="text-[10px] font-bold px-2 py-1 rounded bg-[#F3EFE8] text-[#6E6762] shrink-0">戦績 ${expRecords.length}件</span>
-      </div>
-      <div class="grid gap-1.5" style="grid-template-columns:repeat(${tabs.length},minmax(0,1fr));">
-        ${tabs.map(t=>`<button type="button" onclick="expSubTab='${t.id}';renderExpeditionMain()" class="py-2 rounded-md text-xs font-bold ${expSubTab===t.id?'bg-[#231F1E] text-white':'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">${t.label}</button>`).join("")}
-      </div>
-    </div><div id="expInnerArea" class="space-y-3"></div>`;
 
-  const inner = document.getElementById("expInnerArea");
-  if (expSubTab === "equip") renderExpEquipTab(inner);
-  else if (expSubTab === "raw") renderExpRawTab(inner);
-  else if (expSubTab === "master" && isAdminAuthenticated) renderExpMasterTab(inner);
-  else renderExpAnalysisTab(inner);
-}
-
-function classifyEquipSeries(eq) {
-  const slots = eq?.slots || {};
-  const vals = EQUIP_SLOTS.map(s => slots[s.key] || "").filter(Boolean);
-  if (!vals.length) return "6部位未登録";
-  const cnt = { "ド": 0, "神": 0, "グ": 0 };
-  vals.forEach(v => { if (cnt[v] !== undefined) cnt[v]++; });
-  if (cnt["ド"] >= 5) return "ド特化 (5〜6部位)";
-  if (cnt["神"] >= 5) return "神特化 (5〜6部位)";
-  if (cnt["グ"] >= 4) return "グ中心 (4部位〜)";
-  if (cnt["ド"] >= 3 && cnt["神"] >= 2) return "ド＋神 混合";
-  if (cnt["ド"] >= 3 && cnt["グ"] >= 1) return "ド＋グ 混合";
-  if (cnt["神"] >= 3 && cnt["グ"] >= 1) return "神＋グ 混合";
-  if (cnt["ド"] >= 3) return "ド寄り";
-  if (cnt["神"] >= 3) return "神寄り";
-  return "バランス混合";
-}
-function renderExpBuildAnalysisHtml(stats) {
-  const withEq = stats.filter(m => m.eq);
-  if (!withEq.length) {
-    return `<div class="bg-white rounded-lg border border-[#E5DED4] p-6 text-center text-xs text-[#6E6762]">個人装備が登録されているメンバーの戦績がありません。先に「個人装備」タブで装備・赤聖物★数を登録してください。</div>`;
-  }
-  const aggBy = (keyFn) => {
-    const map = new Map();
-    withEq.forEach(m => {
-      const keys = keyFn(m);
-      (Array.isArray(keys) ? keys : [keys]).filter(Boolean).forEach(k => {
-        if (!map.has(k)) map.set(k, { label: k, n: 0, sumExp: 0, sumDmg: 0, sumTank: 0, sumSurv: 0, sumIdx: 0, sumStars: 0 });
-        const g = map.get(k);
-        g.n++; g.sumExp += m.avgExpRatio; g.sumDmg += m.avgDmgShare; g.sumTank += m.avgTankShare; g.sumSurv += m.avgSurvPct; g.sumIdx += m.totalIndex; g.sumStars += (Number(m.eq?.mythicStars) || 0);
-      });
-    });
-    return Array.from(map.values()).map(g => ({
-      label: g.label, n: g.n,
-      avgExp: g.sumExp / g.n, avgDmg: g.sumDmg / g.n, avgTank: g.sumTank / g.n, avgSurv: g.sumSurv / g.n, avgIdx: Math.round(g.sumIdx / g.n), avgStars: Math.round(g.sumStars / g.n)
-    })).sort((a, b) => b.avgExp - a.avgExp);
-  };
-  const renderTable = (title, sub, rows) => !rows.length ? "" : `<div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-    <div class="px-3.5 py-2 bg-[#F8F5F0] border-b border-[#E5DED4] flex items-center justify-between"><span class="text-xs font-bold">${title}</span><span class="text-[10px] text-[#6E6762]">${sub}</span></div>
-    <div class="overflow-x-auto"><table class="w-full text-[11px] border-collapse tabular-nums">
-      <thead class="bg-[#F3F6F9] text-[#6E6762] border-b border-[#E5DED4]"><tr><th class="py-1.5 pl-3 text-left">構成 / 項目</th><th class="py-1.5 px-1 text-right">人数</th><th class="py-1.5 px-1 text-right text-[#1E5A8C]">聖物期待比</th><th class="py-1.5 px-1 text-right">火力%</th><th class="py-1.5 px-1 text-right">耐久%</th><th class="py-1.5 pr-2.5 text-right">生存%</th></tr></thead>
-      <tbody class="divide-y divide-[#F0EAE0]">${rows.map(r => `<tr>
-        <td class="py-1.5 pl-3 font-bold">${esc(r.label)}<span class="text-[9px] text-[#8C8279] font-normal ml-1">★平均${r.avgStars}</span></td>
-        <td class="py-1.5 px-1 text-right text-[#6E6762]">${r.n}</td>
-        <td class="py-1.5 px-1 text-right font-bold ${r.avgExp>=110?'text-emerald-700':r.avgExp<90?'text-[#8C8279]':'text-[#1E5A8C]'}">${Math.round(r.avgExp)}%</td>
-        <td class="py-1.5 px-1 text-right">${r.avgDmg.toFixed(1)}%</td>
-        <td class="py-1.5 px-1 text-right">${r.avgTank.toFixed(1)}%</td>
-        <td class="py-1.5 pr-2.5 text-right">${Math.round(r.avgSurv)}%</td>
-      </tr>`).join("")}</tbody>
-    </table></div></div>`;
-
-  const bySeries = aggBy(m => classifyEquipSeries(m.eq));
-  const byBounce = aggBy(m => m.eq?.bounce || "未設定");
-  const byStyle = aggBy(m => (m.eq?.styleDist || m.eq?.stylePrio) ? `${m.eq?.styleDist||'-'} / ${m.eq?.stylePrio||'-'}` : "");
-  const byChar = aggBy(m => m.eq?.mainChar || "");
-  const byResChar = aggBy(m => [m.eq?.res1Char, m.eq?.res2Char].filter(Boolean));
-  const bySkin = aggBy(m => {
-    const out = [];
-    const addS = (c, arr) => { if (c && Array.isArray(arr)) arr.filter(Boolean).forEach(sk => out.push(`${c}:${sk}`)); };
-    addS(m.eq?.mainChar, m.eq?.mainSkins);
-    addS(m.eq?.res1Char, m.eq?.res1Skins);
-    addS(m.eq?.res2Char, m.eq?.res2Skins);
-    return out;
-  });
-  const byPet = aggBy(m => m.eq?.pet || "");
-  const byRunes = aggBy(m => Array.isArray(m.eq?.runes) ? m.eq.runes : []);
-
-  const fmtCharTag = (lbl, c, cStar, skins, skinStars) => fmtCharWithSkinsHtml(lbl, c, cStar, skins, skinStars);
-  const topBuilds = withEq.slice().sort((a, b) => b.avgExpRatio - a.avgExpRatio).slice(0, 5);
-  const topHtml = `<div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-    <div class="px-3.5 py-2 bg-[#F8F5F0] border-b border-[#E5DED4] flex items-center justify-between"><span class="text-xs font-bold">聖物効率TOP5（お手本ビルド）</span><span class="text-[10px] text-[#6E6762]">赤聖物★に対する実戦効率順</span></div>
-    <div class="divide-y divide-[#F0EAE0]">${topBuilds.map((m, i) => {
-      const eq = m.eq, slots = eq.slots || {};
-      return `<div class="p-3 space-y-1.5 text-[11px] cursor-pointer hover:bg-[#F3F6F9]" onclick="openExpDetailModal('${encodeURIComponent(m.player)}')">
-        <div class="flex items-center justify-between gap-2">
-          <div class="font-bold"><span class="text-[#1E5A8C] mr-1">#${i+1}</span>${esc(m.player)} <span class="text-[10px] font-normal text-[#6E6762]">聖物★${Number(eq.mythicStars)||0}</span></div>
-          <div class="font-bold text-emerald-700 num">聖物期待比 ${Math.round(m.avgExpRatio)}% <span class="text-[#6E6762] font-normal">/ 火力${m.avgDmgShare.toFixed(1)}%</span></div>
-        </div>
-        <div class="flex flex-wrap gap-1 text-[10px]">
-          ${eq.bounce?`<span class="px-1.5 py-0.5 rounded bg-[#EAF3FB] text-[#1E5A8C] font-bold">${esc(eq.bounce)}</span>`:''}
-          ${fmtCharTag("メイン", eq.mainChar, eq.mainCharStar, eq.mainSkins, eq.mainSkinStars)}
-          ${fmtCharTag("共鳴1", eq.res1Char, eq.res1CharStar, eq.res1Skins, eq.res1SkinStars)}
-          ${fmtCharTag("共鳴2", eq.res2Char, eq.res2CharStar, eq.res2Skins, eq.res2SkinStars)}
-          ${eq.pet?`<span class="px-1.5 py-0.5 rounded bg-[#F3F6F9] border border-[#E5DED4]">使い魔:${esc(eq.pet)}</span>`:''}
-          ${(eq.styleDist||eq.stylePrio)?`<span class="px-1.5 py-0.5 rounded bg-[#F3F6F9] border border-[#E5DED4]">${esc(eq.styleDist||'')}/${esc(eq.stylePrio||'')}</span>`:''}
-        </div>
-        <div class="flex flex-wrap gap-1">${EQUIP_SLOTS.map(s=>seriesBadge(s.short, slots[s.key]||"")).join("")}</div>
-        ${Array.isArray(eq.runes)&&eq.runes.length?`<div class="text-[10px] text-[#6E6762]">ルーン: ${eq.runes.map(esc).join(" / ")}</div>`:''}
-      </div>`;
-    }).join("")}</div></div>`;
-
-  return `<div class="p-2.5 rounded-lg bg-[#FDF7F0] border border-[#E5DED4] text-[11px] text-[#6E6762]">戦闘力は除外し、<strong>赤聖物★数</strong>を基準に「聖物差を差し引いた純粋な装備・ビルドの強さ（聖物期待比％）」を集計しています（100%＝聖物相応、110%以上＝高効率）。</div>` +
-    renderTable("6部位シリーズ構成別", "聖物期待比順", bySeries) +
-    renderTable("跳ね返り別", "聖物期待比順", byBounce) +
-    renderTable("立ち回り（距離 / 優先）別", "聖物期待比順", byStyle) +
-    renderTable("メインキャラ別", "聖物期待比順", byChar) +
-    renderTable("共鳴キャラ別（延べ集計）", "聖物期待比順", byResChar) +
-    renderTable("採用スキン別（キャラ:スキン）", "聖物期待比順", bySkin) +
-    renderTable("使い魔別", "聖物期待比順", byPet) +
-    renderTable("主要ルーン別（延べ集計）", "聖物期待比順", byRunes) +
-    topHtml;
-}
-
-function renderExpAnalysisTab(box) {
-  const stats = computeExpeditionAnalytics();
-  const sorted = stats.slice().sort((a,b) => expSortDir==="asc" ? (a[expSortKey]-b[expSortKey]) : (b[expSortKey]-a[expSortKey]));
-  const sortTh = (k, lbl) => `<th class="py-2 px-1 text-right cursor-pointer select-none ${expSortKey===k?'text-[#1E5A8C]':''}" onclick="toggleExpSort('${k}')">${lbl}${expSortKey===k?(expSortDir==='desc'?'↓':'↑'):''}</th>`;
-
-  let bodyHtml = "";
-  if (expViewMode === "builds") {
-    bodyHtml = renderExpBuildAnalysisHtml(stats);
-  } else if (expViewMode === "rounds") {
-    const dateSet = Array.from(new Set(expRecords.map(r=>r.date).filter(Boolean))).sort((a,b)=>b.localeCompare(a)).slice(0, 3).reverse();
-    const members = getLinkedMembers();
-    bodyHtml = `<div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-      <div class="px-3.5 py-2 bg-[#F8F5F0] border-b border-[#E5DED4] flex items-center justify-between"><span class="text-xs font-bold">直近ラウンド配置・与ダメ一覧</span><span class="text-[10px] text-[#6E6762]">横スクロール可</span></div>
-      <div class="overflow-x-auto"><table class="w-full text-[11px] border-collapse tabular-nums whitespace-nowrap">
-        <thead class="bg-[#F3F6F9] text-[#6E6762] border-b border-[#E5DED4]"><tr>
-          <th class="py-2 pl-2.5 pr-1 text-left">名前</th><th class="py-2 px-1 text-right">戦力/★</th>
-          ${dateSet.map(d=>`<th class="py-2 px-1.5 text-center">${d.slice(5)}(${getDayChar(d)})</th>`).join("")}
-        </tr></thead>
-        <tbody class="divide-y divide-[#F0EAE0]">
-          ${members.map(m => {
-            const eq = m.eq || {};
-            return `<tr><td class="py-1.5 pl-2.5 pr-1"><span class="font-bold">${esc(m.name)}</span></td>
-              <td class="py-1.5 px-1 text-right text-[10px] text-[#6E6762]">${esc(eq.power||'-')} / ★${Number(eq.mythicStars)||0}</td>
-              ${dateSet.map(d => {
-                const rec = expRecords.find(r=>r.date===d && r.player===m.name);
-                if (!rec) return `<td class="py-1.5 px-1.5 text-center text-[#C2B9AE]">-</td>`;
-                const mk = matchKey(rec.date, rec.opponent, rec.lane);
-                const lt = expMatches[mk]?.ownTier || "";
-                return `<td class="py-1.5 px-1.5 text-center"><span class="px-1 rounded bg-[#F3F6F9] border border-[#E5DED4] text-[9px] font-bold mr-0.5">${esc(rec.lane)}${lt?`・${esc(lt[0])}`:''}</span><span class="font-bold">${fmtNum(parseNum(rec.damageVal??rec.damageStr))}</span></td>`;
-              }).join("")}</tr>`;
-          }).join("")}
-        </tbody></table></div></div>`;
-  } else if (!sorted.length) {
-    bodyHtml = `<div class="bg-white rounded-lg border border-[#E5DED4] p-6 text-center text-xs text-[#6E6762]">条件に一致する遠征データがありません。</div>`;
-  } else {
-    bodyHtml = `<div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-      <div class="px-3.5 py-2 bg-[#F8F5F0] border-b border-[#E5DED4] flex items-center justify-between"><span class="text-xs font-bold">精度補正ランキング（${sorted.length}名）</span><span class="text-[10px] text-[#6E6762]">列名で並替 / タップで詳細</span></div>
-      <div class="overflow-x-auto"><table class="w-full text-[11px] border-collapse tabular-nums">
-        <thead class="bg-[#F3F6F9] text-[#6E6762] border-b border-[#E5DED4]"><tr>
-          <th class="py-2 pl-2.5 pr-1 text-left">順位/名前</th>
-          ${sortTh("totalIndex","総合")} ${sortTh("avgDmgShare","火力%")} ${sortTh("avgExpRatio","期待比")} ${sortTh("avgTankShare","耐久%")} ${sortTh("avgSurvPct","生存%")} ${sortTh("count","回")}
-        </tr></thead>
-        <tbody class="divide-y divide-[#F0EAE0]">
-          ${sorted.map((m,i) => `<tr class="hover:bg-[#F3F6F9] cursor-pointer" onclick="openExpDetailModal('${encodeURIComponent(m.player)}')">
-            <td class="py-2 pl-2.5 pr-1"><div class="flex items-center gap-1.5">
-              <span class="w-4 text-center font-bold ${i===0?'text-[#C88A04]':i===1?'text-[#6E6762]':i===2?'text-[#A05A2C]':'text-[#8C8279]'}">${i+1}</span>
-              <div class="min-w-0">
-                <div class="font-bold truncate max-w-[92px]">${esc(m.player)}</div>
-                <div class="flex items-center gap-1 text-[9px] text-[#6E6762] flex-wrap">
-                  <span class="px-1 rounded bg-[#F3EFE8] font-bold">${esc(m.tierSummary)}</span>
-                  ${m.promoteCandidate?'<span class="px-1 rounded bg-emerald-50 text-emerald-700 font-bold">昇格候補</span>':''}
-                </div>
-              </div></div></td>
-            <td class="py-2 px-1 text-right font-bold text-[#1E5A8C]">${m.totalIndex}</td>
-            <td class="py-2 px-1 text-right font-bold">${m.avgDmgShare.toFixed(1)}%</td>
-            <td class="py-2 px-1 text-right font-bold ${m.avgExpRatio>=110?'text-emerald-700':m.avgExpRatio<85?'text-[#8C8279]':''}">${Math.round(m.avgExpRatio)}%</td>
-            <td class="py-2 px-1 text-right">${m.avgTankShare.toFixed(1)}%</td>
-            <td class="py-2 px-1 text-right">${Math.round(m.avgSurvPct)}%</td>
-            <td class="py-2 px-1 text-right text-[#6E6762]">${m.count}</td>
-          </tr>`).join("")}
-        </tbody></table></div></div>`;
-  }
-
-  box.innerHTML =
-    `<div class="bg-white rounded-lg border border-[#E5DED4] p-3 space-y-2">
-      <div class="grid grid-cols-3 gap-1">
-        <button type="button" onclick="expViewMode='ranking';renderExpeditionMain()" class="py-1.5 rounded text-[11px] font-bold ${expViewMode==='ranking'?'bg-[#1E5A8C] text-white':'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">補正ランキング</button>
-        <button type="button" onclick="expViewMode='rounds';renderExpeditionMain()" class="py-1.5 rounded text-[11px] font-bold ${expViewMode==='rounds'?'bg-[#1E5A8C] text-white':'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">ラウンド一覧</button>
-        <button type="button" onclick="expViewMode='builds';renderExpeditionMain()" class="py-1.5 rounded text-[11px] font-bold ${expViewMode==='builds'?'bg-[#1E5A8C] text-white':'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">装備・ビルド分析</button>
-      </div>
-      <div class="grid grid-cols-2 gap-1.5 text-xs">
-        <select onchange="expPeriod=this.value;renderExpeditionMain()" class="border border-[#D8CFC2] rounded px-2 py-1.5 bg-white font-bold">
-          <option value="30"${expPeriod==="30"?" selected":""}>過去30日</option><option value="14"${expPeriod==="14"?" selected":""}>直近14日</option><option value="7"${expPeriod==="7"?" selected":""}>直近7日</option><option value="ALL"${expPeriod==="ALL"?" selected":""}>全期間</option>
-        </select>
-        <select onchange="expLaneF=this.value;renderExpeditionMain()" class="border border-[#D8CFC2] rounded px-2 py-1.5 bg-white font-bold">
-          <option value="ALL"${expLaneF==="ALL"?" selected":""}>全レーン</option><option value="左"${expLaneF==="左"?" selected":""}>左レーン</option><option value="中"${expLaneF==="中"?" selected":""}>中レーン</option><option value="右"${expLaneF==="右"?" selected":""}>右レーン</option>
-        </select>
-      </div>
-      <div class="grid grid-cols-3 gap-1.5 text-[11px]">
-        <select onchange="expOwnTierF=this.value;renderExpeditionMain()" class="border border-[#D8CFC2] rounded px-1.5 py-1.5 bg-white font-bold">
-          <option value="ALL"${expOwnTierF==="ALL"?" selected":""}>出場軍: すべて</option><option value="1軍"${expOwnTierF==="1軍"?" selected":""}>出場: 1軍</option><option value="2軍"${expOwnTierF==="2軍"?" selected":""}>出場: 2軍</option><option value="3軍"${expOwnTierF==="3軍"?" selected":""}>出場: 3軍</option><option value="未設定"${expOwnTierF==="未設定"?" selected":""}>出場: 未設定</option>
-        </select>
-        <select onchange="expEnemyTierF=this.value;renderExpeditionMain()" class="border border-[#D8CFC2] rounded px-1.5 py-1.5 bg-white font-bold">
-          <option value="ALL"${expEnemyTierF==="ALL"?" selected":""}>敵格: すべて</option><option value="主力"${expEnemyTierF==="主力"?" selected":""}>敵: 主力</option><option value="2軍"${expEnemyTierF==="2軍"?" selected":""}>敵: 2軍</option><option value="第三"${expEnemyTierF==="第三"?" selected":""}>敵: 第三</option><option value="NONE"${expEnemyTierF==="NONE"?" selected":""}>敵: 未登録</option>
-        </select>
-        <select onchange="expResF=this.value;renderExpeditionMain()" class="border border-[#D8CFC2] rounded px-1.5 py-1.5 bg-white font-bold">
-          <option value="ALL"${expResF==="ALL"?" selected":""}>勝敗: すべて</option><option value="win"${expResF==="win"?" selected":""}>勝ちのみ</option><option value="lose"${expResF==="lose"?" selected":""}>負けのみ</option>
-        </select>
-      </div>
-    </div>
-    ${bodyHtml}
-    <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <div><div class="text-xs font-bold">AI配置アドバイザー（Gemini）</div><div class="text-[10px] text-[#6E6762]">出場軍別の戦績・期待シェア比・装備から配置提案を生成</div></div>
-        <button type="button" id="runExpAiBtn" onclick="runExpAiAdvice()" class="shrink-0 px-3 py-1.5 rounded-md bg-[#231F1E] text-white text-[11px] font-bold">AI分析を実行</button>
-      </div>
-      ${expAiCache?`<div class="p-3 rounded-md bg-[#F3F6F9] border border-[#E5DED4] text-[11px] leading-relaxed whitespace-pre-wrap">${esc(expAiCache)}</div>`:''}
-    </div>`;
-}
-function toggleExpSort(k) {
-  if (expSortKey === k) expSortDir = expSortDir === "desc" ? "asc" : "desc";
-  else { expSortKey = k; expSortDir = "desc"; }
-  renderExpeditionMain();
-}
-async function runExpAiAdvice() {
-  const stats = computeExpeditionAnalytics().sort((a,b)=>b.totalIndex-a.totalIndex);
-  if (!stats.length) { alert("分析対象がありません。"); return; }
-  const btn = document.getElementById("runExpAiBtn"); btn.disabled = true; btn.textContent = "分析中...";
-  try {
-    const members = stats.slice(0, 30).map(m => ({
-      player:m.player, tierHistory:m.tierSummary, count:m.count, totalIndex:m.totalIndex,
-      avgDmgShare:m.avgDmgShare.toFixed(1)+"%", avgExpRatio:Math.round(m.avgExpRatio)+"%",
-      avgTankShare:m.avgTankShare.toFixed(1)+"%", avgSurvPct:Math.round(m.avgSurvPct)+"%",
-      equip: m.eq ? { mythicStars:m.eq.mythicStars, bounce:m.eq.bounce, series:classifyEquipSeries(m.eq), slots:m.eq.slots, mainChar:m.eq.mainChar, mainCharStar:m.eq.mainCharStar??null, mainSkins:m.eq.mainSkins||[], mainSkinStars:m.eq.mainSkinStars||[], res1Char:m.eq.res1Char||"", res1CharStar:m.eq.res1CharStar??null, res1Skins:m.eq.res1Skins||[], res1SkinStars:m.eq.res1SkinStars||[], res2Char:m.eq.res2Char||"", res2CharStar:m.eq.res2CharStar??null, res2Skins:m.eq.res2Skins||[], res2SkinStars:m.eq.res2SkinStars||[], pet:m.eq.pet, runes:m.eq.runes, style:`${m.eq.styleDist||""}/${m.eq.stylePrio||""}` } : "未登録"
-    }));
-    const r = await fetch(CLAN_CONFIG.expAiEndpoint, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ periodLabel: expPeriod==="ALL"?"全期間":`過去${expPeriod}日`, members }) });
-    const d = await r.json(); if (!r.ok) throw new Error(d.error || "エラー");
-    expAiCache = d.report || ""; renderExpeditionMain();
-  } catch (e) { alert("AI分析に失敗しました: " + e.message); }
-  finally { btn.disabled = false; btn.textContent = "AI分析を実行"; }
-}
-function openExpDetailModal(encP) {
-  const player = decodeURIComponent(encP);
-  const m = computeExpeditionAnalytics().find(x=>x.player===player);
-  if (!m) return;
-  const root = document.getElementById("dynamicModalRoot");
-  root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3" onclick="this.remove()">
-    <div class="bg-[#F3F6F9] rounded-xl max-w-md w-full max-h-[85vh] flex flex-col border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
-      <div class="px-4 py-3 bg-white border-b border-[#E5DED4] flex items-center justify-between">
-        <div><div class="text-sm font-bold">${esc(m.player)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#F3EFE8]">${esc(m.tierSummary)}</span></div><div class="text-[10px] text-[#6E6762]">総合指数 ${m.totalIndex} ・ 期待シェア比 ${Math.round(m.avgExpRatio)}%（${m.count}回）</div></div>
-        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
-      </div>
-      <div class="p-3.5 overflow-y-auto space-y-3 text-xs">
-        <div class="grid grid-cols-3 gap-1.5 text-center">
-          <div class="bg-white rounded border border-[#E5DED4] p-2"><div class="text-[9px] text-[#6E6762]">平均火力シェア</div><div class="font-bold text-[#1E5A8C]">${m.avgDmgShare.toFixed(1)}%</div></div>
-          <div class="bg-white rounded border border-[#E5DED4] p-2"><div class="text-[9px] text-[#6E6762]">期待シェア比</div><div class="font-bold">${Math.round(m.avgExpRatio)}%</div></div>
-          <div class="bg-white rounded border border-[#E5DED4] p-2"><div class="text-[9px] text-[#6E6762]">平均生存率</div><div class="font-bold">${Math.round(m.avgSurvPct)}%</div></div>
-        </div>
-        <div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-          <div class="px-3 py-2 bg-[#F8F5F0] border-b border-[#E5DED4] font-bold text-[11px]">出撃履歴（試合ごとのレーン軍・指数）</div>
-          <div class="divide-y divide-[#F0EAE0] tabular-nums">
-            ${m.logs.map(l=>`<div class="px-3 py-2 flex items-center justify-between text-[11px]">
-              <div>
-                <div class="font-bold flex items-center gap-1 flex-wrap">
-                  <span>${esc(l.date)} ${esc(l.lane)}</span>
-                  <span class="text-[9px] px-1 rounded bg-[#231F1E] text-white">自:${esc(l._ownTier)}</span>
-                  ${l._enemyTier?`<span class="text-[9px] px-1 rounded bg-[#F3EFE8] text-[#231F1E]">敵:${esc(l._enemyTier)}</span>`:''}
-                </div>
-                <div class="text-[10px] text-[#6E6762]">vs ${esc(l.opponent||'-')} ・ 期待比 ${Math.round(l._expRatio)}% ・ 指数 ${l._matchIdx}</div>
-              </div>
-              <div class="text-right shrink-0"><div class="font-bold">${fmtNum(l._dmg)} (${l._dmgShare.toFixed(1)}%)</div><div class="text-[10px] text-[#6E6762]">生存 ${Math.round(l._survPct)}%</div></div>
-            </div>`).join("")}
-          </div>
-        </div>
-      </div>
-    </div></div>`;
-}
 
 /* --- 個人装備タブ（クイック一括編集＆キャラ☆0〜8・スキン☆0〜5対応） --- */
-function renderExpEquipTab(box) {
-  const members = getLinkedMembers(), ms = getMasters();
-  const q = expEquipSearch.trim().toLowerCase();
-  const filtered = members.filter(m => !q || m.name.toLowerCase().includes(q));
-
-  if (expEquipQuickMode && isAdminAuthenticated) {
-    box.innerHTML =
-      `<div class="bg-white rounded-lg border border-[#E5DED4] p-3 flex items-center justify-between gap-2">
-        <span class="text-xs font-bold">クイック一括編集（赤聖物★・跳ね返り・メイン☆）</span>
-        <button type="button" onclick="expEquipQuickMode=false;renderExpeditionMain()" class="text-[11px] px-2.5 py-1 rounded border border-[#D8CFC2]">戻る</button>
-      </div>
-      <div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-        <div class="overflow-x-auto"><table class="w-full text-[11px] border-collapse">
-          <thead class="bg-[#F3F6F9] text-[#6E6762] border-b border-[#E5DED4]"><tr><th class="py-2 pl-2.5 text-left">名前</th><th class="py-2 px-1">聖物★</th><th class="py-2 px-1">跳返</th><th class="py-2 pr-2.5">メインキャラ / ☆</th></tr></thead>
-          <tbody class="divide-y divide-[#F0EAE0]">
-            ${members.map(m => {
-              const eq = m.eq || {};
-              return `<tr data-qname="${esc(m.name)}">
-                <td class="py-1.5 pl-2.5 font-bold truncate max-w-[84px]">${esc(m.name)}</td>
-                <td class="py-1.5 px-1"><input type="number" data-qf="mythicStars" value="${Number(eq.mythicStars)||0}" class="w-12 border border-[#D8CFC2] rounded px-1 py-1 text-[10px] text-right"></td>
-                <td class="py-1.5 px-1"><select data-qf="bounce" class="border border-[#D8CFC2] rounded px-1 py-1 bg-white text-[10px]"><option value="跳ね返りなし"${eq.bounce==="跳ね返りなし"?" selected":""}>なし</option><option value="跳ね返り+2"${eq.bounce==="跳ね返り+2"?" selected":""}>+2</option><option value="跳ね返り+4"${eq.bounce==="跳ね返り+4"?" selected":""}>+4</option></select></td>
-                <td class="py-1.5 pr-2.5"><div class="flex items-center gap-1"><select data-qf="mainChar" class="border border-[#D8CFC2] rounded px-1 py-1 bg-white text-[10px] max-w-[88px]"><option value="">未選択</option>${ms.chars.map(c=>`<option value="${esc(c)}"${eq.mainChar===c?' selected':''}>${esc(c)}</option>`).join("")}</select><select data-qf="mainCharStar" class="border border-[#D8CFC2] rounded px-1 py-1 bg-white text-[10px] font-bold text-[#9A6700]">${starSelectOpts(8, eq.mainCharStar)}</select></div></td>
-              </tr>`;
-            }).join("")}
-          </tbody></table></div>
-        <div class="p-3 bg-[#F3F6F9] border-t border-[#E5DED4]"><button type="button" onclick="saveQuickEquipBatch()" class="w-full py-2.5 rounded-md bg-[#1E5A8C] text-white font-bold text-xs">一括変更をすべて保存</button></div>
-      </div>`;
-    return;
-  }
-
-  box.innerHTML =
-    `<div class="bg-white rounded-lg border border-[#E5DED4] p-3 flex items-center gap-2">
-      <input type="text" value="${esc(expEquipSearch)}" oninput="expEquipSearch=this.value;renderExpEquipTab(document.getElementById('expInnerArea'))" placeholder="メンバー検索..." class="flex-1 min-w-0 text-xs border border-[#D8CFC2] rounded-md px-2.5 py-1.5">
-      ${isAdminAuthenticated?`<button type="button" onclick="expEquipQuickMode=true;renderExpeditionMain()" class="shrink-0 px-2.5 py-1.5 rounded-md bg-[#231F1E] text-white text-[11px] font-bold">一括編集</button>`:''}
-    </div>
-    <div class="space-y-2">${filtered.map(m => {
-      const eq = m.eq, slots = eq?.slots || {};
-      return `<div class="bg-white rounded-lg border border-[#E5DED4] p-3 space-y-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-            <span class="font-bold text-xs truncate">${esc(m.name)}</span>
-            ${eq?`<span class="text-[9px] px-1.5 py-0.5 rounded bg-[#F3F6F9] border border-[#E5DED4] text-[#6E6762]">${esc(eq.updatedAt||'更新日なし')}</span>`:'<span class="text-[9px] text-[#8C8279]">未登録</span>'}
-          </div>
-          ${isAdminAuthenticated?`<button type="button" onclick="openEquipEditModal('${encodeURIComponent(m.name)}')" class="shrink-0 px-2.5 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">${eq?'詳細編集':'登録'}</button>`:''}
-        </div>
-        ${eq?`<div class="text-[10px] space-y-1">
-          <div class="flex flex-wrap gap-1">
-            ${eq.bounce?`<span class="px-1.5 py-0.5 rounded font-bold ${eq.bounce==='跳ね返り+4'?'bg-[#EAF3FB] text-[#1E5A8C]':'bg-[#F3EFE8]'}">${esc(eq.bounce)}</span>`:''}
-            <span class="px-1.5 py-0.5 rounded bg-[#F3F6F9] border border-[#E5DED4] font-bold">聖物★${Number(eq.mythicStars)||0}</span>
-            ${eq.pet?`<span class="px-1.5 py-0.5 rounded bg-[#F3F6F9] border border-[#E5DED4] text-[#6E6762]">使い魔:${esc(eq.pet)}</span>`:''}
-          </div>
-          <div class="flex flex-wrap gap-1">
-            ${fmtCharWithSkinsHtml("メイン", eq.mainChar, eq.mainCharStar, eq.mainSkins, eq.mainSkinStars)}
-            ${fmtCharWithSkinsHtml("共鳴1", eq.res1Char, eq.res1CharStar, eq.res1Skins, eq.res1SkinStars)}
-            ${fmtCharWithSkinsHtml("共鳴2", eq.res2Char, eq.res2CharStar, eq.res2Skins, eq.res2SkinStars)}
-          </div>
-          <div class="flex flex-wrap gap-1">${EQUIP_SLOTS.map(s=>seriesBadge(s.short, slots[s.key]||"")).join("")}</div>
-        </div>`:''}
-      </div>`;
-    }).join("")}</div>`;
-}
-async function saveQuickEquipBatch() {
-  const today = getTodayDateStr();
-  document.querySelectorAll("tr[data-qname]").forEach(tr => {
-    const name = tr.getAttribute("data-qname");
-    const cur = expEquips[name] || {};
-    const newMain = tr.querySelector('[data-qf="mainChar"]').value;
-    const newMainStar = newMain ? parseStarVal(tr.querySelector('[data-qf="mainCharStar"]').value, 8) : null;
-    const validSkins = getSkinsForChar(newMain);
-    const sameChar = newMain === cur.mainChar;
-    let nextSkins = [], nextSkinStars = [];
-    if (sameChar) {
-      nextSkins = Array.isArray(cur.mainSkins) ? cur.mainSkins : [];
-      nextSkinStars = Array.isArray(cur.mainSkinStars) ? cur.mainSkinStars : [];
-    } else if (Array.isArray(cur.mainSkins)) {
-      cur.mainSkins.forEach((sk, idx) => {
-        if (validSkins.includes(sk)) {
-          nextSkins.push(sk);
-          nextSkinStars.push(Array.isArray(cur.mainSkinStars) ? (cur.mainSkinStars[idx] ?? null) : null);
-        }
-      });
-    }
-    expEquips[name] = {
-      ...cur,
-      mythicStars: Number(tr.querySelector('[data-qf="mythicStars"]').value) || 0,
-      bounce: tr.querySelector('[data-qf="bounce"]').value,
-      mainChar: newMain,
-      mainCharStar: newMainStar,
-      mainSkins: nextSkins,
-      mainSkinStars: nextSkinStars,
-      updatedAt: today
-    };
-  });
-  if (await pushStateToServer(true)) {
-    expEquipQuickMode = false;
-    alert("全員の装備を一括保存しました！");
-    renderExpeditionMain();
-  }
-}
-function openEquipEditModal(encN) {
-  const name = decodeURIComponent(encN), cur = expEquips[name] || {}, ms = getMasters();
-  const draftSlots = { ...(cur.slots || {}) }, draftRunes = new Set(Array.isArray(cur.runes) ? cur.runes : []);
-  const opt = (arr, v, em) => `<option value="">${em||"未選択"}</option>` + arr.map(x=>`<option value="${esc(x)}"${x===v?' selected':''}>${esc(x)}</option>`).join("");
-  const skinOpt = (charName, val) => {
-    if (!charName) return `<option value="">（先にキャラを選択）</option>`;
-    const list = getSkinsForChar(charName);
-    if (!list.length) return `<option value="">（マスタでスキン未登録）</option>`;
-    return `<option value="">なし</option>` + list.map(sk => `<option value="${esc(sk)}"${sk===val?' selected':''}>${esc(sk)}</option>`).join("");
-  };
-  const charRowHtml = (prefix, title, cVal, cStar, skinsArr, skinStarsArr) => {
-    const s1 = (Array.isArray(skinsArr) && skinsArr[0]) || "";
-    const s2 = (Array.isArray(skinsArr) && skinsArr[1]) || "";
-    const st1 = (Array.isArray(skinStarsArr) && skinStarsArr[0] !== undefined) ? skinStarsArr[0] : null;
-    const st2 = (Array.isArray(skinStarsArr) && skinStarsArr[1] !== undefined) ? skinStarsArr[1] : null;
-    return `<div class="p-2.5 rounded-md bg-[#F3F6F9] border border-[#E5DED4] space-y-1.5">
-      <div class="flex items-center gap-1.5">
-        <span class="w-14 shrink-0 text-[11px] font-bold text-[#231F1E]">${title}</span>
-        <select id="eq_${prefix}_char" class="flex-1 min-w-0 border border-[#D8CFC2] rounded px-2 py-1 bg-white font-bold text-xs">${opt(ms.chars, cVal||"", "未選択")}</select>
-        <select id="eq_${prefix}_cstar" title="キャラ星数（☆0〜☆8）" class="w-14 shrink-0 border border-[#D8CFC2] rounded px-1 py-1 bg-white font-bold text-[11px] text-[#9A6700]">${starSelectOpts(8, cVal ? cStar : null)}</select>
-      </div>
-      <div class="grid grid-cols-2 gap-1.5">
-        <div>
-          <label class="block text-[9px] text-[#6E6762] mb-0.5">スキン 1（☆0〜☆5）</label>
-          <div class="flex items-center gap-1">
-            <select id="eq_${prefix}_s1" class="flex-1 min-w-0 border border-[#D8CFC2] rounded px-1.5 py-1 bg-white text-[11px]">${skinOpt(cVal, s1)}</select>
-            <select id="eq_${prefix}_s1star" title="スキン1星数（☆0〜☆5）" class="w-12 shrink-0 border border-[#D8CFC2] rounded px-0.5 py-1 bg-white font-bold text-[10px] text-[#9A6700]">${starSelectOpts(5, s1 ? st1 : null)}</select>
-          </div>
-        </div>
-        <div>
-          <label class="block text-[9px] text-[#6E6762] mb-0.5">スキン 2（☆0〜☆5）</label>
-          <div class="flex items-center gap-1">
-            <select id="eq_${prefix}_s2" class="flex-1 min-w-0 border border-[#D8CFC2] rounded px-1.5 py-1 bg-white text-[11px]">${skinOpt(cVal, s2)}</select>
-            <select id="eq_${prefix}_s2star" title="スキン2星数（☆0〜☆5）" class="w-12 shrink-0 border border-[#D8CFC2] rounded px-0.5 py-1 bg-white font-bold text-[10px] text-[#9A6700]">${starSelectOpts(5, s2 ? st2 : null)}</select>
-          </div>
-        </div>
-      </div>
-    </div>`;
-  };
-
-  const root = document.getElementById("dynamicModalRoot");
-  root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2.5" onclick="this.remove()">
-    <div class="bg-[#F3F6F9] rounded-xl max-w-md w-full max-h-[90vh] flex flex-col border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
-      <div class="px-4 py-3 bg-white border-b border-[#E5DED4] flex items-center justify-between"><div class="text-sm font-bold">${esc(name)} の装備編集</div><button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="font-bold text-[#6E6762]">✕</button></div>
-      <div class="p-3.5 overflow-y-auto space-y-3 text-xs">
-        <div class="bg-white rounded-lg border border-[#E5DED4] p-3 space-y-2">
-          <div class="grid grid-cols-2 gap-1.5">
-            <div><label class="block text-[10px] text-[#6E6762]">跳ね返り</label><select id="eqBounce" class="w-full border border-[#D8CFC2] rounded px-2 py-1.5 bg-white font-bold">${opt(BOUNCE_OPTS, cur.bounce||"跳ね返りなし", "選択")}</select></div>
-            <div><label class="block text-[10px] text-[#6E6762]">赤聖物★数</label><input type="number" id="eqMythic" value="${Number(cur.mythicStars)||0}" class="w-full border border-[#D8CFC2] rounded px-2 py-1.5 bg-white font-bold"></div>
-          </div>
-          <div class="grid grid-cols-2 gap-1.5">
-            <div><label class="block text-[10px] text-[#6E6762]">距離</label><select id="eqDist" class="w-full border border-[#D8CFC2] rounded px-2 py-1.5 bg-white">${opt(STYLE_DIST, cur.styleDist||"")}</select></div>
-            <div><label class="block text-[10px] text-[#6E6762]">優先</label><select id="eqPrio" class="w-full border border-[#D8CFC2] rounded px-2 py-1.5 bg-white">${opt(STYLE_PRIO, cur.stylePrio||"")}</select></div>
-          </div>
-        </div>
-        <div class="bg-white rounded-lg border border-[#E5DED4] p-3 space-y-1.5" id="eqSlotsBox"></div>
-        <div class="bg-white rounded-lg border border-[#E5DED4] p-3 space-y-2">
-          <div class="font-bold text-[11px] text-[#231F1E]">キャラ（☆0〜☆8）・共鳴・スキン（☆0〜☆5）</div>
-          ${charRowHtml("main", "メイン", cur.mainChar, cur.mainCharStar, cur.mainSkins, cur.mainSkinStars)}
-          ${charRowHtml("res1", "共鳴枠 1", cur.res1Char, cur.res1CharStar, cur.res1Skins, cur.res1SkinStars)}
-          ${charRowHtml("res2", "共鳴枠 2", cur.res2Char, cur.res2CharStar, cur.res2Skins, cur.res2SkinStars)}
-          <div class="pt-1">
-            <label class="block text-[10px] text-[#6E6762] mb-0.5">使い魔</label>
-            <select id="eqPet" class="w-full border border-[#D8CFC2] rounded px-2 py-1.5 bg-white">${opt(ms.pets, cur.pet||"")}</select>
-          </div>
-        </div>
-        <div class="bg-white rounded-lg border border-[#E5DED4] p-3 space-y-1.5"><div class="font-bold text-[11px]">主要ルーン</div><div id="eqRunesBox" class="flex flex-wrap gap-1.5"></div></div>
-      </div>
-      <div class="p-3 bg-white border-t border-[#E5DED4]"><button type="button" id="saveSingleEqBtn" class="w-full py-2.5 rounded-md bg-[#1E5A8C] text-white font-bold text-xs">この装備を保存</button></div>
-    </div></div>`;
-
-  // キャラ変更時にスキン1・スキン2とスキン星数を連動リセット
-  ["main","res1","res2"].forEach(prefix => {
-    const cSel = document.getElementById(`eq_${prefix}_char`);
-    const cStarSel = document.getElementById(`eq_${prefix}_cstar`);
-    const s1Sel = document.getElementById(`eq_${prefix}_s1`);
-    const s2Sel = document.getElementById(`eq_${prefix}_s2`);
-    const s1StarSel = document.getElementById(`eq_${prefix}_s1star`);
-    const s2StarSel = document.getElementById(`eq_${prefix}_s2star`);
-    cSel.onchange = () => {
-      const c = cSel.value;
-      s1Sel.innerHTML = skinOpt(c, "");
-      s2Sel.innerHTML = skinOpt(c, "");
-      s1StarSel.value = "";
-      s2StarSel.value = "";
-      if (!c) cStarSel.value = "";
-    };
-    s1Sel.onchange = () => { if (!s1Sel.value) s1StarSel.value = ""; };
-    s2Sel.onchange = () => { if (!s2Sel.value) s2StarSel.value = ""; };
-  });
-
-  const renderSlots = () => {
-    const sb = document.getElementById("eqSlotsBox");
-    sb.innerHTML = EQUIP_SLOTS.map(s => `<div class="flex items-center gap-2"><span class="w-12 font-bold text-[11px]">${s.label}</span><div class="flex-1 grid grid-cols-4 gap-1">${SERIES_OPTS.map(o=>`<button type="button" data-sk="${s.key}" data-sv="${o}" class="py-1 rounded border text-[11px] font-bold ${(draftSlots[s.key]||'')===o?'bg-[#231F1E] text-white':'bg-[#F3F6F9] text-[#6E6762] border-[#E5DED4]'}">${o||'-'}</button>`).join("")}</div></div>`).join("");
-    sb.querySelectorAll("[data-sk]").forEach(b=>b.onclick=()=>{ draftSlots[b.dataset.sk]=b.dataset.sv; renderSlots(); });
-  };
-  const renderRunes = () => {
-    const rb = document.getElementById("eqRunesBox");
-    rb.innerHTML = ms.runes.map(rn=>`<button type="button" data-rv="${esc(rn)}" class="px-2 py-1 rounded-full border text-[11px] font-bold ${draftRunes.has(rn)?'bg-[#1E5A8C] text-white border-[#1E5A8C]':'bg-[#F3F6F9] text-[#6E6762] border-[#E5DED4]'}">${esc(rn)}</button>`).join("");
-    rb.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ const v=b.dataset.rv; draftRunes.has(v)?draftRunes.delete(v):draftRunes.add(v); renderRunes(); });
-  };
-  renderSlots(); renderRunes();
-
-  document.getElementById("saveSingleEqBtn").onclick = async () => {
-    const readCharBlock = prefix => {
-      const ch = document.getElementById(`eq_${prefix}_char`).value;
-      const chStar = ch ? parseStarVal(document.getElementById(`eq_${prefix}_cstar`).value, 8) : null;
-      const skins = [], skinStars = [];
-      if (ch) {
-        ["s1","s2"].forEach(k => {
-          const sk = document.getElementById(`eq_${prefix}_${k}`).value;
-          if (sk) {
-            skins.push(sk);
-            skinStars.push(parseStarVal(document.getElementById(`eq_${prefix}_${k}star`).value, 5));
-          }
-        });
-      }
-      return { ch, chStar, skins, skinStars };
-    };
-    const mBlk = readCharBlock("main"), r1Blk = readCharBlock("res1"), r2Blk = readCharBlock("res2");
-    expEquips[name] = {
-      ...cur,
-      bounce: document.getElementById("eqBounce").value,
-      mythicStars: Number(document.getElementById("eqMythic").value) || 0,
-      styleDist: document.getElementById("eqDist").value,
-      stylePrio: document.getElementById("eqPrio").value,
-      slots: draftSlots,
-      mainChar: mBlk.ch,
-      mainCharStar: mBlk.chStar,
-      mainSkins: mBlk.skins,
-      mainSkinStars: mBlk.skinStars,
-      res1Char: r1Blk.ch,
-      res1CharStar: r1Blk.chStar,
-      res1Skins: r1Blk.skins,
-      res1SkinStars: r1Blk.skinStars,
-      res2Char: r2Blk.ch,
-      res2CharStar: r2Blk.chStar,
-      res2Skins: r2Blk.skins,
-      res2SkinStars: r2Blk.skinStars,
-      pet: document.getElementById("eqPet").value,
-      runes: Array.from(draftRunes),
-      updatedAt: getTodayDateStr()
-    };
-    if (await pushStateToServer(true)) { root.innerHTML = ""; renderExpeditionMain(); }
-  };
-}
 
 /* --- 生データタブ（自軍／敵軍 全体＆カード個別切替＋敵スクショ後付け対応） --- */
-function setExpRawGlobalSide(side) {
-  expRawSide = side === "enemy" ? "enemy" : "own";
-  expRawCardSide = {};
-  renderExpeditionMain();
-}
-function setExpRawCardSide(encKey, side) {
-  expRawCardSide[decodeURIComponent(encKey)] = side === "enemy" ? "enemy" : "own";
-  renderExpeditionMain();
-}
-function renderExpRawTab(box) {
-  const gMap = new Map();
-  expRecords.forEach(r => {
-    if (expRawLaneF !== "ALL" && r.lane !== expRawLaneF) return;
-    const k = matchKey(r.date, r.opponent, r.lane);
-    if (!gMap.has(k)) gMap.set(k, { key:k, date:r.date||"不明", opponent:r.opponent||"", lane:r.lane||"", result:r.result||"", rows:[] });
-    gMap.get(k).rows.push(r);
-  });
-  // 敵データのみ登録されている対戦・レーンも一覧に含める
-  Object.entries(expMatches || {}).forEach(([k, m]) => {
-    if (!m || !Array.isArray(m.enemyPlayers) || !m.enemyPlayers.length) return;
-    const lane = m.lane || "";
-    if (expRawLaneF !== "ALL" && lane !== expRawLaneF) return;
-    if (!gMap.has(k)) {
-      gMap.set(k, { key:k, date:m.date||"不明", opponent:m.opponent||"", lane, result:m.result||"", rows:[] });
-    }
-  });
 
-  const groups = Array.from(gMap.values()).sort((a,b)=>b.date!==a.date?b.date.localeCompare(a.date):LANES.indexOf(a.lane)-LANES.indexOf(b.lane));
-
-  const topControls =
-    `<div class="bg-white rounded-lg border border-[#E5DED4] p-3 space-y-2">
-      <div class="grid grid-cols-2 gap-1.5">
-        <button type="button" onclick="setExpRawGlobalSide('own')" class="py-1.5 rounded text-xs font-bold ${expRawSide==='own'?'bg-[#231F1E] text-white':'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">自軍（ねこ海賊団）</button>
-        <button type="button" onclick="setExpRawGlobalSide('enemy')" class="py-1.5 rounded text-xs font-bold ${expRawSide==='enemy'?'bg-emerald-700 text-white':'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">敵クラン</button>
-      </div>
-      <div class="grid grid-cols-4 gap-1">${["ALL","左","中","右"].map(l=>`<button type="button" onclick="expRawLaneF='${l}';renderExpeditionMain()" class="py-1.5 rounded text-[11px] font-bold ${expRawLaneF===l?'bg-[#1E5A8C] text-white':'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">${l==="ALL"?"全レーン":l+"レーン"}</button>`).join("")}</div>
-    </div>`;
-
-  const cardsHtml = groups.length ? groups.map(g => {
-    const meta = expMatches[g.key] || {};
-    const encK = encodeURIComponent(g.key);
-    const ownSum = calcLaneOwnSummary(g.rows);
-    const ownRows = g.rows.slice().sort((a,b)=>parseNum(b.damageVal??b.damageStr)-parseNum(a.damageVal??a.damageStr));
-    const enemyRaw = Array.isArray(meta.enemyPlayers) ? meta.enemyPlayers : [];
-    const enemyRows = enemyRaw.map((p, origIdx) => ({ ...p, _origIdx: origIdx }))
-      .sort((a,b)=>parseNum(b.damageVal??b.damageStr)-parseNum(a.damageVal??a.damageStr));
-    const hasEnemy = enemyRows.length > 0;
-    const activeSide = expRawCardSide[g.key] || expRawSide;
-    const isEnemyView = activeSide === "enemy";
-    const laneRes = g.result || meta.result || "";
-
-    const colGroupHtml = isAdminAuthenticated
-      ? `<colgroup><col style="width:24%"><col style="width:26%"><col style="width:17%"><col style="width:14%"><col style="width:13%"><col style="width:6%"></colgroup>`
-      : `<colgroup><col style="width:26%"><col style="width:27%"><col style="width:18%"><col style="width:15%"><col style="width:14%"></colgroup>`;
-    const healPad = isAdminAuthenticated ? "px-1" : "pl-1 pr-3";
-
-    let tableHtml = "";
-    if (isEnemyView) {
-      if (!hasEnemy) {
-        tableHtml = `<div class="p-4 text-center text-[11px] text-[#6E6762] space-y-2">
-          <div>このレーンの敵クランデータはまだ登録されていません。</div>
-          ${isAdminAuthenticated?`<button type="button" onclick="jumpToAttachEnemy('${esc(g.date)}','${esc(g.opponent)}','${esc(g.lane)}','${esc(laneRes)}')" class="px-3 py-1 rounded bg-[#231F1E] text-white text-[11px] font-bold">＋ 敵スクショを追加する</button>`:''}
-        </div>`;
-      } else {
-        const eTotalDmg = enemyRows.reduce((a,p)=>a+parseNum(p.damageVal??p.damageStr), 0) || 1;
-        tableHtml = `<div class="overflow-x-auto"><table class="w-full min-w-[330px] table-fixed text-[11px] border-collapse tabular-nums">
-          ${colGroupHtml}
-          <thead class="bg-emerald-50/50 text-[#6E6762] border-b border-[#F0EAE0]"><tr><th class="py-1.5 pl-3 pr-1 text-left">名前</th><th class="py-1.5 px-1 text-right">火力(割合)</th><th class="py-1.5 px-1 text-right">生存</th><th class="py-1.5 px-1 text-right">被ダメ</th><th class="py-1.5 ${healPad} text-right">回復</th>${isAdminAuthenticated?'<th class="pr-2"></th>':''}</tr></thead>
-          <tbody class="divide-y divide-[#F0EAE0]">${enemyRows.map(p => {
-            const dVal = parseNum(p.damageVal ?? p.damageStr);
-            const pct = (Number(p.damagePct) > 0) ? Number(p.damagePct) : (dVal / eTotalDmg) * 100;
-            const sPct = Number(p.survivalPct) || 0;
-            return `<tr>
-              <td class="py-1.5 pl-3 pr-1 font-bold truncate">${esc(p.player)}</td>
-              <td class="py-1.5 px-1 text-right font-bold whitespace-nowrap">${fmtNum(dVal)}<span class="text-[9px] text-[#6E6762] font-normal ml-0.5">(${pct.toFixed(0)}%)</span></td>
-              <td class="py-1.5 px-1 text-right whitespace-nowrap">${Number(p.survivalSec)||0}s${sPct?`(${Math.round(sPct)}%)`:''}</td>
-              <td class="py-1.5 px-1 text-right whitespace-nowrap">${fmtNum(parseNum(p.takenVal??p.takenStr))}</td>
-              <td class="py-1.5 ${healPad} text-right whitespace-nowrap">${fmtNum(parseNum(p.healVal??p.healStr))}</td>
-              ${isAdminAuthenticated?`<td class="py-1.5 pr-2 text-right"><button type="button" onclick="deleteExpEnemyRow('${encK}',${p._origIdx})" class="text-[10px] text-red-500">✕</button></td>`:''}
-            </tr>`;
-          }).join("")}</tbody>
-        </table></div>`;
-      }
-    } else {
-      if (!ownRows.length) {
-        tableHtml = `<div class="p-4 text-center text-[11px] text-[#6E6762]">自軍データがありません（敵データのみ登録済み）。</div>`;
-      } else {
-        const oTotalDmg = ownRows.reduce((a,r)=>a+parseNum(r.damageVal??r.damageStr), 0) || 1;
-        tableHtml = `<div class="overflow-x-auto"><table class="w-full min-w-[330px] table-fixed text-[11px] border-collapse tabular-nums">
-          ${colGroupHtml}
-          <thead class="bg-[#F3F6F9] text-[#6E6762] border-b border-[#F0EAE0]"><tr><th class="py-1.5 pl-3 pr-1 text-left">名前</th><th class="py-1.5 px-1 text-right">火力(割合)</th><th class="py-1.5 px-1 text-right">生存</th><th class="py-1.5 px-1 text-right">被ダメ</th><th class="py-1.5 ${healPad} text-right">回復</th>${isAdminAuthenticated?'<th class="pr-2"></th>':''}</tr></thead>
-          <tbody class="divide-y divide-[#F0EAE0]">${ownRows.map(r => {
-            const dVal = parseNum(r.damageVal ?? r.damageStr);
-            const pct = (Number(r.damagePct) > 0) ? Number(r.damagePct) : (dVal / oTotalDmg) * 100;
-            return `<tr>
-              <td class="py-1.5 pl-3 pr-1 font-bold truncate">${esc(r.player)}</td>
-              <td class="py-1.5 px-1 text-right font-bold whitespace-nowrap">${fmtNum(dVal)}<span class="text-[9px] text-[#6E6762] font-normal ml-0.5">(${pct.toFixed(0)}%)</span></td>
-              <td class="py-1.5 px-1 text-right whitespace-nowrap">${Number(r.survivalSec)||0}s(${Math.round(Number(r.survivalPct)||0)}%)</td>
-              <td class="py-1.5 px-1 text-right whitespace-nowrap">${fmtNum(parseNum(r.takenVal??r.takenStr))}</td>
-              <td class="py-1.5 ${healPad} text-right whitespace-nowrap">${fmtNum(parseNum(r.healVal??r.healStr))}</td>
-              ${isAdminAuthenticated?`<td class="py-1.5 pr-2 text-right"><button type="button" onclick="deleteExpRow('${esc(r.id||'')}')" class="text-[10px] text-red-500">✕</button></td>`:''}
-            </tr>`;
-          }).join("")}</tbody>
-        </table></div>`;
-      }
-    }
-
-    return `<div class="bg-white rounded-lg border ${isEnemyView?'border-emerald-200':'border-[#E5DED4]'} overflow-hidden">
-      <div class="px-3 py-2 ${isEnemyView?'bg-emerald-50/60 border-b border-emerald-200':'bg-[#F8F5F0] border-b border-[#E5DED4]'} space-y-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="text-xs font-bold">${esc(g.date)}(${getDayChar(g.date)}) <span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E5DED4]">${esc(g.lane)}</span> ${laneRes==="win"?'<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">勝</span>':laneRes==="lose"?'<span class="text-[10px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold">負</span>':''} <span class="font-normal text-[#6E6762]">vs ${esc(g.opponent||'-')}</span></div>
-          ${isAdminAuthenticated?`<button type="button" onclick="deleteExpGroup('${esc(g.key)}')" class="text-[10px] font-bold text-red-600 shrink-0">組削除</button>`:''}
-        </div>
-        <div class="flex items-center justify-between gap-2 text-[10px] text-[#6E6762] flex-wrap">
-          <div class="inline-flex rounded border border-[#D8CFC2] overflow-hidden bg-white">
-            <button type="button" onclick="setExpRawCardSide('${encK}','own')" class="px-2 py-0.5 font-bold ${!isEnemyView?'bg-[#231F1E] text-white':'text-[#6E6762]'}">自軍(${ownRows.length})</button>
-            <button type="button" onclick="setExpRawCardSide('${encK}','enemy')" class="px-2 py-0.5 font-bold ${isEnemyView?'bg-emerald-700 text-white':'text-[#6E6762]'}">敵軍(${enemyRows.length})</button>
-          </div>
-          <div class="flex items-center gap-1 flex-wrap">
-            ${isAdminAuthenticated
-              ? `<select onchange="setMatchOwnTier('${esc(g.key)}',this.value)" class="border border-[#231F1E] rounded px-1 py-0.5 bg-white text-[10px] font-bold text-[#231F1E]"><option value="">自:${ownSum.autoTier?ownSum.autoTier+'(自動)':'未設定'}</option>${TIER_OPTS.map(t=>`<option value="${t}"${meta.ownTier===t?' selected':''}>自:${t}</option>`).join("")}</select>`
-              : `<span class="px-1.5 py-0.5 rounded bg-[#231F1E] text-white font-bold">自:${esc(meta.ownTier||ownSum.autoTier||'未設定')}</span>`}
-            ${isAdminAuthenticated?`<select onchange="setMatchEnemyTier('${esc(g.key)}',this.value)" class="border border-[#D8CFC2] rounded px-1 py-0.5 bg-white text-[10px] font-bold"><option value="">敵:未設定</option>${["主力","2軍","第三"].map(t=>`<option value="${t}"${meta.enemyTier===t?' selected':''}>敵:${t}</option>`).join("")}</select>
-            <button type="button" onclick="jumpToAttachEnemy('${esc(g.date)}','${esc(g.opponent)}','${esc(g.lane)}','${esc(laneRes)}')" class="px-1.5 py-0.5 rounded bg-[#231F1E] text-white font-bold">＋敵</button>`:''}
-          </div>
-        </div>
-        <div class="text-[10px] text-[#6E6762] flex items-center justify-between flex-wrap gap-1">
-          <span>自聖物合計: <strong>${ownSum.sumStars?`★${ownSum.sumStars}`:'-'}</strong></span>
-          <span>${hasEnemy?`敵総火力: <strong class="text-emerald-800">${fmtNum(meta.enemyTotalDmg||0)}</strong> / 敵総耐久 ${fmtNum(meta.enemyTotalTank||0)}`:'敵データ未登録'}</span>
-        </div>
-      </div>
-      ${tableHtml}
-    </div>`;
-  }).join("") : `<div class="bg-white rounded-lg border border-[#E5DED4] p-6 text-center text-xs text-[#6E6762]">生データがありません。</div>`;
-
-  box.innerHTML = topControls + cardsHtml;
-}
-async function deleteExpEnemyRow(encKey, idx) {
-  const k = decodeURIComponent(encKey);
-  const m = expMatches[k];
-  if (!m || !Array.isArray(m.enemyPlayers) || idx < 0 || idx >= m.enemyPlayers.length) return;
-  if (!confirm(`敵データ「${m.enemyPlayers[idx].player}」を削除しますか？`)) return;
-  m.enemyPlayers.splice(idx, 1);
-  m.enemyTotalDmg = m.enemyPlayers.reduce((a, p) => a + parseNum(p.damageVal ?? p.damageStr), 0);
-  m.enemyTotalTank = m.enemyPlayers.reduce((a, p) => a + parseNum(p.takenVal ?? p.takenStr) + parseNum(p.healVal ?? p.healStr), 0);
-  m.updatedAt = getTodayDateStr();
-  if (await pushStateToServer(true)) renderExpeditionMain();
-}
-async function setMatchOwnTier(k, tier) {
-  expMatches[k] = { ...(expMatches[k] || {}), ownTier: tier, updatedAt: getTodayDateStr() };
-  await pushStateToServer(true);
-}
-async function setMatchEnemyTier(k, tier) {
-  expMatches[k] = { ...(expMatches[k] || {}), enemyTier: tier, updatedAt: getTodayDateStr() };
-  await pushStateToServer(true);
-}
-function jumpToAttachEnemy(date, opp, lane, res) {
-  expAttachTarget = { date, opponent: opp, lane, result: res };
-  switchTab("upload", true);
-  document.getElementById("expOcrDate").value = date;
-  document.getElementById("expOcrOpp").value = opp;
-  if (LANES.includes(lane)) document.getElementById("expOcrLane").value = lane;
-  if (res) document.getElementById("expOcrResult").value = res;
-  document.getElementById("expAttachHint").classList.remove("hidden");
-  document.getElementById("expAttachHintText").textContent = `敵スクショ後付けモード: ${date} vs ${opp} [${lane}レーン]`;
-}
-function clearExpAttachHint() {
-  expAttachTarget = null;
-  document.getElementById("expAttachHint").classList.add("hidden");
-}
-async function deleteExpGroup(k) {
-  if (!confirm("この対戦・レーンの記録をまとめて削除しますか？")) return;
-  expRecords = expRecords.filter(r => matchKey(r.date, r.opponent, r.lane) !== k);
-  delete expMatches[k];
-  if (await pushStateToServer(true)) renderExpeditionMain();
-}
-async function deleteExpRow(id) {
-  if (!id || !confirm("この1件を削除しますか？")) return;
-  expRecords = expRecords.filter(r => r.id !== id);
-  if (await pushStateToServer(true)) renderExpeditionMain();
-}
-let expMasterSkinsDraft = null;
-let expMasterSelChar = "";
-
-function renderExpMasterTab(box) {
-  const m = getMasters();
-  expMasterSkinsDraft = {};
-  Object.entries(m.skinsByChar || {}).forEach(([k, v]) => {
-    expMasterSkinsDraft[k] = Array.isArray(v) ? v.slice() : [];
-  });
-  if (!expMasterSelChar || !m.chars.includes(expMasterSelChar)) {
-    expMasterSelChar = m.chars[0] || "";
-  }
-  const field = (id, lbl, arr, extra) => `<div><label class="block text-[11px] font-bold mb-1">${lbl}（1行1項目）</label><textarea id="${id}" rows="4" ${extra||""} class="w-full text-xs border border-[#D8CFC2] rounded-md p-2 bg-white">${esc(arr.join("\n"))}</textarea></div>`;
-  box.innerHTML = `<div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
-    ${field("msC", "キャラ名", m.chars, 'onblur="refreshMasterCharSkinSelector()"')}
-    <div class="p-3 rounded-md bg-[#F3F6F9] border border-[#E5DED4] space-y-2">
-      <div>
-        <div class="text-[11px] font-bold text-[#231F1E]">キャラ別スキン設定（1行1スキン）</div>
-        <div class="text-[10px] text-[#6E6762]">キャラを選ぶとそのキャラ専用のスキンだけ編集できます。装備画面でも選んだキャラのスキンのみ表示されます。</div>
-      </div>
-      <select id="msSkinCharSel" onchange="switchMasterSkinChar(this.value)" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white"></select>
-      <textarea id="msSkinArea" rows="4" oninput="syncCurrentCharSkinsDraft()" placeholder="例:\n初期スキン\n紅蓮スキン" class="w-full text-xs border border-[#D8CFC2] rounded-md p-2 bg-white"></textarea>
-    </div>
-    ${field("msP", "使い魔", m.pets)}
-    ${field("msR", "主要ルーン", m.runes)}
-    <button type="button" onclick="saveExpMasters()" class="w-full py-2.5 rounded-md bg-[#231F1E] text-white text-xs font-bold">マスタ設定を保存</button>
-  </div>`;
-  refreshMasterCharSkinSelector();
-}
-function parseTextareaLines(elOrId) {
-  const el = typeof elOrId === "string" ? document.getElementById(elOrId) : elOrId;
-  if (!el) return [];
-  return Array.from(new Set(String(el.value || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean)));
-}
-function syncCurrentCharSkinsDraft() {
-  if (!expMasterSelChar || !expMasterSkinsDraft) return;
-  expMasterSkinsDraft[expMasterSelChar] = parseTextareaLines("msSkinArea");
-  const sel = document.getElementById("msSkinCharSel");
-  if (sel) {
-    const opt = Array.from(sel.options).find(o => o.value === expMasterSelChar);
-    if (opt) opt.textContent = `${expMasterSelChar}（${expMasterSkinsDraft[expMasterSelChar].length}件）`;
-  }
-}
-function refreshMasterCharSkinSelector() {
-  const chars = parseTextareaLines("msC");
-  const sel = document.getElementById("msSkinCharSel");
-  const area = document.getElementById("msSkinArea");
-  if (!sel || !area) return;
-  if (!chars.includes(expMasterSelChar)) expMasterSelChar = chars[0] || "";
-  sel.innerHTML = chars.length
-    ? chars.map(c => {
-        const cnt = (expMasterSkinsDraft?.[c] || []).length;
-        return `<option value="${esc(c)}"${c===expMasterSelChar?' selected':''}>${esc(c)}（${cnt}件）</option>`;
-      }).join("")
-    : `<option value="">（先に上のキャラ名を登録してください）</option>`;
-  area.value = expMasterSelChar ? (expMasterSkinsDraft?.[expMasterSelChar] || []).join("\n") : "";
-}
-function switchMasterSkinChar(nextChar) {
-  syncCurrentCharSkinsDraft();
-  expMasterSelChar = nextChar;
-  const area = document.getElementById("msSkinArea");
-  if (area) area.value = (expMasterSkinsDraft?.[expMasterSelChar] || []).join("\n");
-}
-async function saveExpMasters() {
-  syncCurrentCharSkinsDraft();
-  const chars = parseTextareaLines("msC");
-  const skinsByChar = {};
-  chars.forEach(c => {
-    const arr = (expMasterSkinsDraft && Array.isArray(expMasterSkinsDraft[c])) ? expMasterSkinsDraft[c] : [];
-    if (arr.length) skinsByChar[c] = arr;
-  });
-  expMasters = {
-    chars,
-    skinsByChar,
-    pets: parseTextareaLines("msP"),
-    runes: parseTextareaLines("msR")
-  };
-  if (await pushStateToServer(true)) { alert("マスタ設定を保存しました！"); renderExpeditionMain(); }
-}
 
 /* =====================================================================
    遠征OCR（最大18枚・シート単位分離・名簿一致で自軍/敵軍自動判定・敵格自動判別）
    ===================================================================== */
-function handleExpFilesSelected(e) {
-  const incoming = Array.from(e.target.files || []);
-  expSelectedFiles = [...expSelectedFiles, ...incoming].slice(0, 18);
-  e.target.value = "";
-  const bar = document.getElementById("expSelectedBar");
-  bar.classList.toggle("hidden", !expSelectedFiles.length);
-  document.getElementById("expSelectedCount").textContent = `選択中: ${expSelectedFiles.length} / 18枚`;
-  document.getElementById("expOcrFileLbl").textContent = expSelectedFiles.length ? `${expSelectedFiles.length}枚選択中（追加選択も可）` : "遠征スクショを選択（自軍・敵軍混在OK／最大18枚）";
-}
-function clearExpSelectedFiles() {
-  expSelectedFiles = [];
-  document.getElementById("expSelectedBar").classList.add("hidden");
-  document.getElementById("expOcrFileLbl").textContent = "遠征スクショを選択（自軍・敵軍混在OK／最大18枚）";
-}
 function compressImageToDataUrl(file, maxW, quality) {
   return new Promise((resolve, reject) => {
     const img = new Image(), url = URL.createObjectURL(file);
@@ -2485,480 +1252,17 @@ function compressImageToDataUrl(file, maxW, quality) {
 }
 
 // 名簿・過去データ・名寄せ辞書から自軍メンバー集合を構築し、シートの自軍/敵軍を高精度判定
-function getOwnMemberSet() {
-  const s = new Set();
-  const add = n => { const t = String(n || "").trim(); if (t) { s.add(t); s.add(t.toLowerCase()); } };
-  (rosterMeta.order || []).forEach(add);
-  Object.keys(rosterMeta.profiles || {}).forEach(add);
-  records.forEach(r => add(r?.player));
-  expRecords.forEach(r => add(r?.player));
-  Object.keys(expEquips || {}).forEach(add);
-  nameAliases.forEach(a => { add(a?.from); add(a?.to); });
-  return s;
-}
-function detectSideByRoster(entries, aiSide) {
-  const ownSet = getOwnMemberSet();
-  if (ownSet.size < 3) return aiSide === "enemy" ? "enemy" : "own";
-  let hits = 0;
-  entries.forEach(e => {
-    const raw = String(e.player || "").trim();
-    const canon = resolveCanonicalName(raw);
-    if (ownSet.has(raw) || ownSet.has(raw.toLowerCase()) || ownSet.has(canon) || ownSet.has(canon.toLowerCase())) hits++;
-  });
-  if (hits >= 2) return "own";
-  if (hits === 0) return "enemy";
-  return aiSide === "enemy" ? "enemy" : "own";
-}
-function calcSheetTotals(s) {
-  s.totalDmg = s.entries.reduce((a, e) => a + parseNum(e.damageStr), 0);
-  s.totalTank = s.entries.reduce((a, e) => a + parseNum(e.takenStr) + parseNum(e.healStr), 0);
-  s._score = s.totalDmg + s.totalTank * 0.5;
-}
-function autoAssignLanesAndEnemyTiers(forceTier) {
-  // 1. 同一(opponent, side)内でレーン未設定・重複を「左→中→右」へ自動振り分け
-  const groupMap = {};
-  expDraftSheets.forEach(s => {
-    calcSheetTotals(s);
-    const gk = `${s.opponent || "未設定"}|${s.side}`;
-    (groupMap[gk] = groupMap[gk] || []).push(s);
-  });
-  Object.values(groupMap).forEach(arr => {
-    const used = new Set();
-    arr.forEach(s => {
-      if (LANES.includes(s.lane) && !used.has(s.lane)) {
-        used.add(s.lane);
-      } else {
-        const free = LANES.find(l => !used.has(l));
-        if (free) { s.lane = free; used.add(free); }
-        else if (!LANES.includes(s.lane)) s.lane = "左";
-      }
-    });
-  });
 
-  // 2. 敵シートが同一相手で2レーン以上揃っていれば「主力 / 2軍 / 第三」を自動判別
-  const enemyByOpp = {};
-  const ownByOpp = {};
-  expDraftSheets.forEach(s => {
-    const o = s.opponent || "未設定";
-    if (s.side === "enemy") (enemyByOpp[o] = enemyByOpp[o] || []).push(s);
-    else (ownByOpp[o] = ownByOpp[o] || []).push(s);
-  });
-  Object.values(enemyByOpp).forEach(arr => {
-    if (arr.length < 2) return;
-    const sorted = arr.slice().sort((a, b) => b._score - a._score);
-    sorted.forEach((s, idx) => {
-      if (!forceTier && s.enemyTier) return;
-      if (sorted.length === 2) s.enemyTier = idx === 0 ? "主力" : "第三";
-      else s.enemyTier = idx === 0 ? "主力" : idx === 1 ? "2軍" : "第三";
-    });
-  });
-  // 3. 自軍シートも装備の所属軍or戦力合計から「1軍 / 2軍 / 3軍」を自動推定
-  Object.values(ownByOpp).forEach(arr => {
-    arr.forEach(s => {
-      const sum = calcLaneOwnSummary(s.entries);
-      s._ownPowerScore = sum.sumPower > 0 ? sum.sumPower : (sum.sumStars > 0 ? sum.sumStars * 1e6 : s._score);
-      if ((forceTier || !s.ownTier) && sum.autoTier) s.ownTier = sum.autoTier;
-    });
-    if (arr.length >= 2) {
-      const sorted = arr.slice().sort((a, b) => b._ownPowerScore - a._ownPowerScore);
-      sorted.forEach((s, idx) => {
-        if (!forceTier && s.ownTier) return;
-        if (sorted.length === 2) s.ownTier = idx === 0 ? "1軍" : "3軍";
-        else s.ownTier = idx === 0 ? "1軍" : idx === 1 ? "2軍" : "3軍";
-      });
-    }
-  });
-}
 
-async function runExpOcr() {
-  if (!expSelectedFiles.length) { alert("スクショを選択してください。"); return; }
-  if (!adminPassToken) { openAuthModal(); return; }
-  const btn = document.getElementById("expRunOcrBtn");
-  btn.disabled = true;
-  try {
-    const BATCH = 2;
-    const totalBatches = Math.ceil(expSelectedFiles.length / BATCH);
-    let rawSheets = [], firstOpp = "", firstLane = "", firstRes = "";
-    let workingModel = localStorage.getItem("nekopirate_exp_working_model") || "";
-    const failedBatches = [];
-
-    for (let b = 0; b < totalBatches; b++) {
-      const slice = expSelectedFiles.slice(b * BATCH, (b + 1) * BATCH);
-      const imgs = await Promise.all(slice.map(f => compressImageToDataUrl(f, 1000, 0.75)));
-      let batchOk = false, lastErr = "";
-
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        btn.textContent = `AI解析中 (${b + 1}/${totalBatches}・${slice.length}枚${attempt > 1 ? ' 再試行' : ''})...`;
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 45000);
-        try {
-          const res = await fetch(CLAN_CONFIG.expOcrEndpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ password: adminPassToken, images: imgs, preferredModel: workingModel }),
-            signal: ctrl.signal
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-          if (data.model) {
-            workingModel = data.model;
-            try { localStorage.setItem("nekopirate_exp_working_model", workingModel); } catch {}
-          }
-          if (!firstOpp && data.opponent) firstOpp = data.opponent;
-          if (!firstLane && data.lane) firstLane = data.lane;
-          if (!firstRes && data.result) firstRes = data.result;
-
-          if (Array.isArray(data.sheets) && data.sheets.length) {
-            rawSheets = rawSheets.concat(data.sheets);
-          } else if (Array.isArray(data.entries) && data.entries.length) {
-            rawSheets.push({ side: data.entries[0]?.side || "own", opponent: data.opponent || "", lane: data.lane || "", result: data.result || "", entries: data.entries });
-          }
-          batchOk = true;
-          break;
-        } catch (e) {
-          lastErr = e && e.name === "AbortError" ? "タイムアウト(45秒)" : (e.message || "通信エラー");
-          if (attempt === 1) await new Promise(r => setTimeout(r, 1000));
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-      if (!batchOk) failedBatches.push(`${b * BATCH + 1}〜${b * BATCH + slice.length}枚目(${lastErr})`);
-    }
-
-    if (!rawSheets.length && failedBatches.length) {
-      throw new Error(failedBatches.join(" / "));
-    }
-    if (failedBatches.length) {
-      alert("一部バッチのみ失敗しましたが、成功分は表示します:\n" + failedBatches.join("\n"));
-    }
-
-    if (firstOpp && !expAttachTarget) document.getElementById("expOcrOpp").value = firstOpp;
-    if (firstLane && LANES.includes(firstLane) && !expAttachTarget) document.getElementById("expOcrLane").value = firstLane;
-    if (firstRes && !expAttachTarget) document.getElementById("expOcrResult").value = firstRes;
-
-    const defDate = document.getElementById("expOcrDate").value || getTodayDateStr();
-    const defOpp = (document.getElementById("expOcrOpp").value || "").trim();
-    const defRes = document.getElementById("expOcrResult").value || "";
-
-    expDraftSheets = rawSheets.map((s, idx) => {
-      const side = detectSideByRoster(s.entries || [], s.side);
-      const opp = expAttachTarget ? expAttachTarget.opponent : (String(s.opponent || firstOpp || defOpp).trim());
-      const lane = expAttachTarget ? expAttachTarget.lane : (LANES.includes(s.lane) ? s.lane : "");
-      const existingOwn = expRecords.find(r => r.date === defDate && (r.opponent || "") === opp && (lane ? r.lane === lane : true) && r.result);
-      const result = expAttachTarget ? expAttachTarget.result : (["win","lose"].includes(s.result) ? s.result : (existingOwn ? existingOwn.result : ""));
-      const entries = (s.entries || []).map(e => {
-        const raw = String(e.player || "").trim();
-        const canon = side === "own" ? resolveCanonicalName(raw) : raw;
-        return {
-          player: canon,
-          convertedFrom: (side === "own" && canon !== raw) ? raw : "",
-          damageStr: String(e.damageStr || "0").trim(),
-          damagePct: Number(e.damagePct) || 0,
-          survivalSec: Number(e.survivalSec) || 0,
-          survivalPct: Number(e.survivalPct) || 0,
-          takenStr: String(e.takenStr || "0").trim(),
-          healStr: String(e.healStr || "0").trim()
-        };
-      });
-      return {
-        id: "sh_" + idx + "_" + Date.now(),
-        date: defDate, opponent: opp, lane, result, side, ownTier: "", enemyTier: "",
-        collapsed: side === "enemy" || rawSheets.length > 3,
-        entries
-      };
-    });
-
-    autoAssignLanesAndEnemyTiers(true);
-    renderExpOcrDraft();
-  } catch (err) {
-    alert("読み取りに失敗しました: " + err.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "AIで遠征スクショを読み取る";
-  }
-}
-
-function toggleDraftSheetSide(idx) {
-  const s = expDraftSheets[idx]; if (!s) return;
-  s.side = s.side === "own" ? "enemy" : "own";
-  if (s.side === "own") {
-    s.enemyTier = "";
-    s.entries.forEach(e => {
-      const c = resolveCanonicalName(e.player);
-      if (c !== e.player) { e.convertedFrom = e.player; e.player = c; }
-    });
-  }
-  autoAssignLanesAndEnemyTiers(true);
-  renderExpOcrDraft();
-}
-function syncDraftOppDate(encOpp, dt) {
-  const opp = decodeURIComponent(encOpp);
-  expDraftSheets.forEach(s => { if ((s.opponent || "未設定") === opp) s.date = dt; });
-}
-function renameDraftOpponent(encOldOpp, newName) {
-  const oldOpp = decodeURIComponent(encOldOpp);
-  const next = String(newName || "").trim();
-  if (next === oldOpp || (!next && oldOpp === "未設定")) return;
-  expDraftSheets.forEach(s => {
-    if ((s.opponent || "未設定") === oldOpp) s.opponent = next;
-  });
-  autoAssignLanesAndEnemyTiers(false);
-  renderExpOcrDraft();
-}
-function unifyAllDraftOpponents(encOpp) {
-  const target = decodeURIComponent(encOpp);
-  const val = target === "未設定" ? "" : target;
-  expDraftSheets.forEach(s => { s.opponent = val; });
-  const oppInp = document.getElementById("expOcrOpp");
-  if (oppInp && val) oppInp.value = val;
-  autoAssignLanesAndEnemyTiers(true);
-  renderExpOcrDraft();
-}
-function updateDraftSheetOpponent(idx, newName) {
-  if (!expDraftSheets[idx]) return;
-  expDraftSheets[idx].opponent = String(newName || "").trim();
-  autoAssignLanesAndEnemyTiers(false);
-  renderExpOcrDraft();
-}
-function renderExpOcrDraft() {
-  const wrap = document.getElementById("expOcrDraftWrap");
-  if (!expDraftSheets.length) { wrap.innerHTML = ""; return; }
-
-  const defDate = document.getElementById("expOcrDate").value || getTodayDateStr();
-  const oppGroups = {};
-  expDraftSheets.forEach(s => {
-    const o = s.opponent || "未設定";
-    if (!oppGroups[o]) oppGroups[o] = { date: s.date || defDate, own: 0, enemy: 0 };
-    if (s.side === "enemy") oppGroups[o].enemy++; else oppGroups[o].own++;
-  });
-  const oppList = Object.keys(oppGroups);
-
-  const oppDateHtml = `<div class="mb-2 p-2.5 rounded-md bg-[#FDF7F0] border border-[#E5DED4] space-y-2">
-    <div class="flex items-center justify-between gap-2">
-      <span class="text-[11px] font-bold">対戦相手・開催日の確認（全${expDraftSheets.length}シート検出）</span>
-    </div>
-    <div class="text-[10px] text-[#6E6762]">※ 漢字の誤認識がある場合は下の欄で直接修正できます。同じ名前にすると自動で統合されます。</div>
-    ${oppList.map(o => {
-      const encO = encodeURIComponent(o);
-      const dispVal = o === "未設定" ? "" : o;
-      return `<div class="p-2 rounded bg-white border border-[#E5DED4] space-y-1.5">
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11px] font-bold text-[#6E6762] shrink-0">vs</span>
-          <input type="text" value="${esc(dispVal)}" placeholder="対戦相手クラン名" onchange="renameDraftOpponent('${encO}',this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" class="flex-1 min-w-0 border border-[#D8CFC2] rounded px-2 py-1 text-xs font-bold text-[#231F1E] bg-[#F3F6F9] focus:bg-white">
-          <span class="text-[10px] text-[#6E6762] shrink-0 num">(自${oppGroups[o].own}/敵${oppGroups[o].enemy})</span>
-        </div>
-        <div class="flex items-center justify-between gap-1.5">
-          <input type="date" value="${esc(oppGroups[o].date)}" onchange="syncDraftOppDate('${encO}',this.value)" class="border border-[#D8CFC2] rounded px-2 py-1 bg-white text-xs">
-          ${oppList.length >= 2 && dispVal ? `<button type="button" onclick="unifyAllDraftOpponents('${encO}')" class="px-2 py-1 rounded bg-[#231F1E] text-white text-[10px] font-bold shrink-0">全シートをこの名前に統一</button>` : ''}
-        </div>
-      </div>`;
-    }).join("")}
-  </div>`;
-
-  const enemySheets = expDraftSheets.map((s, i) => ({ s, i })).filter(x => x.s.side === "enemy");
-  const ownSheets = expDraftSheets.map((s, i) => ({ s, i })).filter(x => x.s.side === "own");
-
-  const renderSheetCard = ({ s, i }) => {
-    calcSheetTotals(s);
-    const isEnemy = s.side === "enemy";
-    return `<div class="border rounded-lg overflow-hidden ${isEnemy ? 'border-emerald-200 bg-emerald-50/40' : 'border-[#E5DED4] bg-white'}">
-      <div class="px-2.5 py-2 ${isEnemy ? 'bg-emerald-50/80 border-b border-emerald-200' : 'bg-[#F8F5F0] border-b border-[#E5DED4]'} space-y-1.5">
-        <div class="flex items-center justify-between gap-1.5 flex-wrap">
-          <div class="flex items-center gap-1 flex-wrap text-[11px] min-w-0">
-            <button type="button" onclick="toggleDraftSheetSide(${i})" title="タップで自軍/敵軍を切替" class="px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0 ${isEnemy ? 'bg-emerald-700 text-white' : 'bg-[#231F1E] text-white'}">${isEnemy ? '敵軍' : '自軍'}</button>
-            <select onchange="expDraftSheets[${i}].lane=this.value" class="border border-[#D8CFC2] rounded px-1 py-0.5 bg-white font-bold text-[10px] shrink-0">
-              ${LANES.map(l => `<option value="${l}"${s.lane===l?' selected':''}>${l}レーン</option>`).join("")}
-            </select>
-            <select onchange="expDraftSheets[${i}].result=this.value" class="border border-[#D8CFC2] rounded px-1 py-0.5 bg-white font-bold text-[10px] shrink-0">
-              <option value="win"${s.result==="win"?" selected":""}>勝</option><option value="lose"${s.result==="lose"?" selected":""}>負</option><option value=""${!s.result?" selected":""}>-</option>
-            </select>
-            <span class="text-[10px] text-[#6E6762] font-bold shrink-0">vs</span>
-            <input type="text" value="${esc(s.opponent || '')}" placeholder="相手名" onchange="updateDraftSheetOpponent(${i},this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" class="w-28 sm:w-36 border border-[#D8CFC2] rounded px-1.5 py-0.5 bg-white text-[11px] font-bold text-[#231F1E]">
-          </div>
-          <div class="flex items-center gap-1 shrink-0">
-            ${isEnemy ? `<select onchange="expDraftSheets[${i}].enemyTier=this.value" class="border border-emerald-300 rounded px-1 py-0.5 bg-white font-bold text-[10px] text-emerald-800">
-              <option value="">敵格:未設定</option>${["主力","2軍","第三"].map(t => `<option value="${t}"${s.enemyTier===t?' selected':''}>敵:${t}</option>`).join("")}
-            </select>` : `<select onchange="expDraftSheets[${i}].ownTier=this.value" class="border border-[#231F1E] rounded px-1 py-0.5 bg-white font-bold text-[10px] text-[#231F1E]">
-              <option value="">自軍:未設定</option>${TIER_OPTS.map(t => `<option value="${t}"${s.ownTier===t?' selected':''}>自:${t}</option>`).join("")}
-            </select>`}
-            <button type="button" onclick="expDraftSheets[${i}].collapsed=!expDraftSheets[${i}].collapsed;renderExpOcrDraft()" class="px-1.5 py-0.5 rounded border border-[#D8CFC2] bg-white text-[10px] font-bold">${s.collapsed ? '開く' : '畳む'}</button>
-            <button type="button" onclick="expDraftSheets.splice(${i},1);autoAssignLanesAndEnemyTiers(false);renderExpOcrDraft()" class="px-1.5 py-0.5 text-red-500 font-bold text-xs">✕</button>
-          </div>
-        </div>
-        <div class="text-[10px] text-[#6E6762] flex items-center justify-between">
-          <span>${s.entries.length}名 ／ 総火力 <strong class="text-[#231F1E]">${fmtNum(s.totalDmg)}</strong> ／ 総耐久 ${fmtNum(s.totalTank)}</span>
-          <span class="text-[9px]">※「自軍/敵軍」タップで切替可</span>
-        </div>
-      </div>
-      ${s.collapsed ? '' : `<div class="divide-y divide-[#F0EAE0] max-h-64 overflow-y-auto bg-white">
-        ${s.entries.map((row, ri) => `<div class="p-2 space-y-1 text-[11px]">
-          <div class="flex items-center gap-1.5">
-            <input type="text" value="${esc(row.player)}" oninput="expDraftSheets[${i}].entries[${ri}].player=this.value" class="flex-1 border border-[#D8CFC2] rounded px-2 py-1 font-bold">
-            <button type="button" onclick="expDraftSheets[${i}].entries.splice(${ri},1);renderExpOcrDraft()" class="px-1.5 text-red-500 font-bold">✕</button>
-          </div>
-          ${row.convertedFrom ? `<div class="text-[10px] text-[#1E5A8C]">名寄せ適用: ${esc(row.convertedFrom)}</div>` : ''}
-          <div class="grid grid-cols-5 gap-1">
-            <div><div class="text-[9px] text-[#6E6762]">火力</div><input type="text" value="${esc(row.damageStr)}" oninput="expDraftSheets[${i}].entries[${ri}].damageStr=this.value" class="w-full border border-[#D8CFC2] rounded px-1 py-0.5"></div>
-            <div><div class="text-[9px] text-[#6E6762]">秒</div><input type="number" step="0.1" value="${row.survivalSec}" oninput="expDraftSheets[${i}].entries[${ri}].survivalSec=Number(this.value)||0" class="w-full border border-[#D8CFC2] rounded px-1 py-0.5"></div>
-            <div><div class="text-[9px] text-[#6E6762]">生存%</div><input type="number" step="0.1" value="${row.survivalPct}" oninput="expDraftSheets[${i}].entries[${ri}].survivalPct=Number(this.value)||0" class="w-full border border-[#D8CFC2] rounded px-1 py-0.5"></div>
-            <div><div class="text-[9px] text-[#6E6762]">被ダメ</div><input type="text" value="${esc(row.takenStr)}" oninput="expDraftSheets[${i}].entries[${ri}].takenStr=this.value" class="w-full border border-[#D8CFC2] rounded px-1 py-0.5"></div>
-            <div><div class="text-[9px] text-[#6E6762]">回復</div><input type="text" value="${esc(row.healStr)}" oninput="expDraftSheets[${i}].entries[${ri}].healStr=this.value" class="w-full border border-[#D8CFC2] rounded px-1 py-0.5"></div>
-          </div>
-        </div>`).join("")}
-        <div class="p-2 text-right bg-[#F3F6F9]"><button type="button" onclick="expDraftSheets[${i}].entries.push({player:'',damageStr:'0',damagePct:0,survivalSec:6,survivalPct:100,takenStr:'0',healStr:'0'});renderExpOcrDraft()" class="text-[10px] font-bold text-[#1E5A8C]">＋ このシートに行追加</button></div>
-      </div>`}
-    </div>`;
-  };
-
-  wrap.innerHTML = oppDateHtml +
-    (enemySheets.length ? `<div class="space-y-2 mb-3"><div class="flex items-center justify-between"><span class="text-xs font-bold text-emerald-800">敵クランシート（${enemySheets.length}レーン）</span><button type="button" onclick="autoAssignLanesAndEnemyTiers(true);renderExpOcrDraft()" class="text-[10px] font-bold text-emerald-700 underline">敵格を自動再判定</button></div>${enemySheets.map(renderSheetCard).join("")}</div>` : '') +
-    (ownSheets.length ? `<div class="space-y-2 mb-3"><div class="text-xs font-bold text-[#231F1E]">自軍（ねこ海賊団）シート（${ownSheets.length}レーン）</div>${ownSheets.map(renderSheetCard).join("")}</div>` : '') +
-    `<button type="button" onclick="commitExpOcr()" class="w-full py-2.5 rounded-md bg-[#1E5A8C] text-white font-bold text-xs">この内容で遠征データを保存</button>`;
-}
 
 // 保存済みexpMatches内で同一(date, opponent)の敵データが2〜3レーン揃った場合に未設定の敵格を自動補完
-function autoFillSavedEnemyTiers() {
-  const byMatch = {};
-  Object.entries(expMatches).forEach(([k, m]) => {
-    if (!m || !Array.isArray(m.enemyPlayers) || !m.enemyPlayers.length) return;
-    const mk = `${m.date || ""}|${m.opponent || ""}`;
-    (byMatch[mk] = byMatch[mk] || []).push(m);
-  });
-  Object.values(byMatch).forEach(arr => {
-    if (arr.length < 2) return;
-    const hasUnset = arr.some(m => !m.enemyTier);
-    if (!hasUnset) return;
-    const sorted = arr.slice().sort((a, b) => ((b.enemyTotalDmg || 0) + (b.enemyTotalTank || 0) * 0.5) - ((a.enemyTotalDmg || 0) + (a.enemyTotalTank || 0) * 0.5));
-    sorted.forEach((m, idx) => {
-      if (m.enemyTier) return;
-      if (sorted.length === 2) m.enemyTier = idx === 0 ? "主力" : "第三";
-      else m.enemyTier = idx === 0 ? "主力" : idx === 1 ? "2軍" : "第三";
-    });
-  });
-}
 
-async function commitExpOcr() {
-  const defDate = document.getElementById("expOcrDate").value || getTodayDateStr();
-  let ownCount = 0, enemyCount = 0;
-  const revived = [];
-  if (!Array.isArray(rosterMeta.hidden)) rosterMeta.hidden = [];
-
-  expDraftSheets.forEach(s => {
-    const dt = s.date || defDate;
-    const opp = String(s.opponent || "").trim();
-    const lane = LANES.includes(s.lane) ? s.lane : "左";
-    const res = ["win","lose"].includes(s.result) ? s.result : "";
-    const validEntries = (s.entries || []).filter(r => String(r.player || "").trim());
-
-    if (s.side === "enemy") {
-      if (!validEntries.length) return;
-      const players = validEntries.map(e => ({
-        player: e.player.trim(), damageStr: String(e.damageStr || "0").trim(), damageVal: parseNum(e.damageStr),
-        damagePct: Number(e.damagePct) || 0,
-        takenVal: parseNum(e.takenStr), healVal: parseNum(e.healStr),
-        survivalSec: Number(e.survivalSec) || 0, survivalPct: Number(e.survivalPct) || 0
-      }));
-      const k = matchKey(dt, opp, lane);
-      expMatches[k] = {
-        ...(expMatches[k] || {}),
-        date: dt, opponent: opp, lane, result: expMatches[k]?.result || res || "",
-        enemyTier: s.enemyTier || expMatches[k]?.enemyTier || "",
-        enemyTotalDmg: players.reduce((a, p) => a + p.damageVal, 0),
-        enemyTotalTank: players.reduce((a, p) => a + p.takenVal + p.healVal, 0),
-        enemyPlayers: players, updatedAt: getTodayDateStr()
-      };
-      enemyCount++;
-    } else {
-      if (validEntries.length) {
-        const k = matchKey(dt, opp, lane);
-        expMatches[k] = {
-          ...(expMatches[k] || {}),
-          date: dt, opponent: opp, lane, result: res || expMatches[k]?.result || "",
-          ownTier: s.ownTier || expMatches[k]?.ownTier || "",
-          updatedAt: getTodayDateStr()
-        };
-      }
-      validEntries.forEach(r => {
-        const item = {
-          id: "exp_" + Date.now() + "_" + Math.random().toString(36).slice(2,7),
-          date: dt, lane, opponent: opp, result: res,
-          player: resolveCanonicalName(r.player),
-          damageStr: String(r.damageStr || "0").trim(), damageVal: parseNum(r.damageStr), damagePct: Number(r.damagePct) || 0,
-          survivalSec: Number(r.survivalSec) || 0, survivalPct: Number(r.survivalPct) || 0,
-          takenStr: String(r.takenStr || "0").trim(), takenVal: parseNum(r.takenStr),
-          healStr: String(r.healStr || "0").trim(), healVal: parseNum(r.healStr)
-        };
-        if (rosterMeta.hidden.includes(item.player) && !(miRosterInfo.hiddenMembers || []).includes(item.player)) {
-          rosterMeta.hidden = rosterMeta.hidden.filter(x => x !== item.player);
-          if (!revived.includes(item.player)) revived.push(item.player);
-        }
-        const idx = expRecords.findIndex(x => x.date===item.date && (x.opponent||"")===item.opponent && x.lane===item.lane && x.player===item.player);
-        if (idx >= 0) expRecords[idx] = item; else expRecords.push(item);
-        ownCount++;
-      });
-    }
-  });
-
-  autoFillSavedEnemyTiers();
-
-  if (await pushStateToServer(true)) {
-    expDraftSheets = []; clearExpSelectedFiles(); clearExpAttachHint();
-    renderExpOcrDraft();
-    refreshAllViews();
-    const revMsg = revived.length ? `\n（非表示から自動復活: ${revived.join("、")}）` : "";
-    alert(`保存完了！（自軍: ${ownCount}件 / 敵レーン: ${enemyCount}組）${revMsg}`);
-  }
-}
 
 /* =====================================================================
    魔物襲来OCR・データ管理・名寄せ・ボス名・バックアップ・期限付きURL
    ===================================================================== */
 
-function updateRecordDamage(id, v) {
-  if (!isAdminAuthenticated) return;
-  if (!v.trim() || parseNum(v)<=0) { alert("有効な数値を入力してください"); refreshAllViews(); return; }
-  const t = records.find(r=>r.id===id); if (t) { t.damageStr = v.trim(); saveState(); refreshAllViews(); }
-}
-function deleteRecord(id) {
-  if (!isAdminAuthenticated) return;
-  const t = records.find(r=>r.id===id);
-  if (!t || !confirm(`${t.date} の「${t.player}」を削除しますか？`)) return;
-  records = records.filter(r=>r.id!==id); saveState(); refreshAllViews();
-}
-function jumpToDataManager() { switchTab("upload", true); setTimeout(()=>document.getElementById("dataManagerCard")?.scrollIntoView({behavior:"smooth"}), 50); }
-function renderDataManager() {
-  const sel = document.getElementById("manageDateSelect"), list = document.getElementById("manageDateEntriesList");
-  const prev = sel.value, dm = {};
-  records.forEach(r => { dm[r.date] = dm[r.date] || { day:r.day, count:0 }; dm[r.date].count++; });
-  const dates = Object.keys(dm).sort((a,b)=>b.localeCompare(a));
-  if (!dates.length) { sel.innerHTML = `<option value="">記録なし</option>`; list.innerHTML = `<div class="p-4 text-center text-xs text-[#6E6762]">データがありません。</div>`; return; }
-  sel.innerHTML = dates.map(d=>`<option value="${d}">${d} (${dm[d].day}) — ${dm[d].count}件</option>`).join("");
-  sel.value = prev && dates.includes(prev) ? prev : dates[0];
-  const entries = records.filter(r=>r.date===sel.value).sort((a,b)=>parseNum(b.damageStr)-parseNum(a.damageStr));
-  list.innerHTML = entries.map(r=>`<div class="px-3 py-2 flex items-center justify-between gap-2 text-xs bg-white"><span class="font-bold truncate">${esc(r.player)}</span><div class="flex items-center gap-1.5 shrink-0"><input type="text" value="${esc(r.damageStr)}" onchange="updateRecordDamage('${r.id}',this.value)" class="w-20 text-right font-bold num text-xs border border-[#D8CFC2] rounded px-1.5 py-1 bg-[#F3F6F9]"><button type="button" onclick="deleteRecord('${r.id}')" class="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-700 font-bold text-[11px]">削除</button></div></div>`).join("");
-}
-function deleteAllRecordsBySelectedDate() {
-  const dt = document.getElementById("manageDateSelect").value;
-  if (!dt || !confirm(`${dt} の記録をすべて削除しますか？`)) return;
-  records = records.filter(r=>r.date!==dt); saveState(); refreshAllViews();
-}
 
-function renderAliasRows() {
-  const el = document.getElementById("aliasRowsContainer");
-  el.innerHTML = nameAliases.length ? nameAliases.map((a,i)=>`<div class="flex items-center gap-1.5"><input type="text" value="${esc(a.from)}" onchange="nameAliases[${i}].from=this.value.trim();saveState()" placeholder="認識名" class="flex-1 min-w-0 text-xs border border-[#D8CFC2] rounded px-2 py-1.5"><span class="text-xs">→</span><input type="text" value="${esc(a.to)}" onchange="nameAliases[${i}].to=this.value.trim();saveState()" placeholder="正式名" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded px-2 py-1.5 bg-[#F3F6F9]"><button type="button" onclick="nameAliases.splice(${i},1);saveState();renderAliasRows()" class="text-xs px-1 font-bold text-[#6E6762]">✕</button></div>`).join("") : `<div class="text-xs text-center text-[#6E6762] py-2">ルールなし</div>`;
-}
-function addEmptyAliasRow() { nameAliases.push({ from:"", to:"" }); saveState(); renderAliasRows(); }
-function applyAliasesToHistory() {
-  let c1 = 0, c2 = 0;
-  records.forEach(r => { const m = resolveCanonicalName(r.player); if (m && m!==r.player) { r.player=m; c1++; } });
-  expRecords.forEach(r => { const m = resolveCanonicalName(r.player); if (m && m!==r.player) { r.player=m; c2++; } });
-  Object.keys(expEquips || {}).forEach(k => {
-    const m = resolveCanonicalName(k);
-    if (m && m!==k) { if (!expEquips[m]) expEquips[m] = expEquips[k]; delete expEquips[k]; c2++; }
-  });
-  saveState(); refreshAllViews();
-  alert((c1+c2)>0 ? `統合完了！（魔物襲来: ${c1}件 / 遠征・装備: ${c2}件）` : "変換対象はありませんでした。");
-}
 
 
 function exportBackupJson() {
@@ -2972,20 +1276,11 @@ function importBackupJson(e) {
     try {
       const p = JSON.parse(String(rd.result||"{}"));
       if (!confirm("バックアップファイルで全データを上書き復元しますか？")) return;
-      if (Array.isArray(p.records)) records = p.records;
       if (Array.isArray(p.wikiPages)) { wikiPages = p.wikiPages; currentWikiPageId = null; }
       if (Array.isArray(p.wikiCategoryOrder)) wikiCategoryOrder = p.wikiCategoryOrder;
-      if (Array.isArray(p.nameAliases)) nameAliases = p.nameAliases;
-      if (p.bossByDay) bossByDay = p.bossByDay;
-      if (p.rosterMeta) rosterMeta = p.rosterMeta;
-      if (Array.isArray(p.expeditionRecords)) expRecords = p.expeditionRecords;
-      if (p.expeditionEquips) expEquips = p.expeditionEquips;
-      if (p.expeditionMasters) expMasters = p.expeditionMasters;
-      if (p.expeditionMatches) expMatches = p.expeditionMatches;
       if (p.skillTiers && typeof p.skillTiers === "object") { skillTiers = p.skillTiers; skillTierActiveBoardId = ""; }
       _saveLocalCache();
       refreshAllViews();
-      renderAliasRows();
       const ok = await pushStateToServer(true, { forceFull: true });
       if (ok) alert("バックアップから復元し、サーバーへの保存も完了しました。");
     } catch (err) { alert("復元エラー: " + err.message); }
@@ -5272,7 +3567,6 @@ async function handleWikiImageUpload(e) {
 window.addEventListener("DOMContentLoaded", () => {
   const today = getTodayDayChar();
   document.getElementById("todayBadge").textContent = `今日: ${today}曜`;
-  document.getElementById("expOcrDate").value = getTodayDateStr();
   updateAdminUI();
   loadStateFromServer();
 });
@@ -5280,7 +3574,7 @@ window.addEventListener("DOMContentLoaded", () => {
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
   import {
-    getFirestore, doc, setDoc, deleteDoc, getDoc, getDocs, collection, onSnapshot
+    getFirestore, doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, collection, onSnapshot
   } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -6180,22 +4474,69 @@ window.addEventListener("DOMContentLoaded", () => {
 
   // ---------- render root ----------
   let lastRosterSig = null;
-  // 遠征で「クラン外」になっているメンバーを、チェックを外した状態でメンバー管理に一度だけ追加する
+  // ---------- 遠征ページ（Firestore: players / expeditions）との連携 ----------
+  // 遠征ページは players（メンバーカード。lane が -1 のものが「クラン外」）と
+  // expeditions（週ごとの戦績。matches[].players[] に各メンバーの記録）に保存している。
+  const expPlayersCol = collection(db, 'players');
+  const expWeeksCol   = collection(db, 'expeditions');
+  async function fetchExpOutsideNames(){
+    const snap = await getDocs(expPlayersCol);
+    return [...new Set(snap.docs.map(d=>d.data()).filter(p=>p && p.name && Number(p.lane)===-1).map(p=>p.name))];
+  }
+  // 遠征のクラン外メンバーを、チェックを外した（非表示）状態でメンバー管理（クラン内）に追加する。追加した人数を返す
+  async function addExpOutsideMembers(){
+    const names = await fetchExpOutsideNames();
+    const base = scopeRoster('internal').slice();
+    const add = names.filter(n=>!base.includes(n) && !findCurrentNameOfFormer('internal', n));
+    if(!settings.visibility) settings.visibility = {};
+    if(!Array.isArray(settings.visibility.internal)) settings.visibility.internal = base.slice();
+    if(add.length){
+      settings.members = [...base, ...add];
+      settings.visibility.internal = settings.visibility.internal.filter(n=>!add.includes(n));
+    }
+    settings.expOutsideImportedV2 = true;
+    await saveSettings();
+    return add.length;
+  }
   let importingExpOutside = false;
-  async function importExpOutsideMembers(names){
+  async function autoImportExpOutside(){
     try{
-      const base = scopeRoster('internal').slice();
-      const add = [...new Set(names)].filter(n=>n && !base.includes(n) && !findCurrentNameOfFormer('internal', n));
-      if(!settings.visibility) settings.visibility = {};
-      if(!Array.isArray(settings.visibility.internal)) settings.visibility.internal = base.slice();
-      if(add.length){
-        settings.members = [...base, ...add];
-        settings.visibility.internal = settings.visibility.internal.filter(n=>!add.includes(n));
-      }
-      settings.expOutsideImported = true;
-      await saveSettings();
-      if(add.length) showToast(`遠征のクラン外メンバー${add.length}名を非表示メンバーとして追加しました`);
-    }catch(e){ console.error(e); importingExpOutside = false; }
+      const n = await addExpOutsideMembers();
+      if(n) showToast(`遠征のクラン外メンバー${n}名を非表示メンバーとして追加しました`);
+    }catch(e){ console.error('遠征のクラン外メンバー取り込みに失敗', e); }
+  }
+  // 指定メンバーの遠征データ（メンバーカードと週ごとの戦績）を集める
+  async function expDataOfMember(name){
+    const [ps, ws] = await Promise.all([getDocs(expPlayersCol), getDocs(expWeeksCol)]);
+    const playerDocs = ps.docs.filter(d=>{ const x = d.data(); return x && x.name===name; });
+    const weekHits = [];
+    ws.docs.forEach(d=>{
+      const matches = d.data().matches;
+      if(!Array.isArray(matches)) return;
+      let c = 0;
+      matches.forEach(m=>{ (m && Array.isArray(m.players) ? m.players : []).forEach(p=>{ if(p && p.name===name) c++; }); });
+      if(c) weekHits.push({ ref:d.ref, matches, count:c });
+    });
+    return { playerDocs, weekHits, rows: weekHits.reduce((s,w)=>s+w.count,0) };
+  }
+  async function expMapMemberPlayers(matches, fn){
+    return matches.map(m=> (m && Array.isArray(m.players)) ? { ...m, players: fn(m.players) } : m);
+  }
+  async function expDeleteMember(name){
+    const d = await expDataOfMember(name);
+    for(const pd of d.playerDocs) await deleteDoc(pd.ref);
+    for(const w of d.weekHits){
+      const matches = await expMapMemberPlayers(w.matches, arr=>arr.filter(p=>!(p && p.name===name)));
+      await updateDoc(w.ref, { matches });
+    }
+  }
+  async function expRenameMember(oldN, newN){
+    const d = await expDataOfMember(oldN);
+    for(const pd of d.playerDocs) await updateDoc(pd.ref, { name:newN });
+    for(const w of d.weekHits){
+      const matches = await expMapMemberPlayers(w.matches, arr=>arr.map(p=> (p && p.name===oldN) ? { ...p, name:newN } : p));
+      await updateDoc(w.ref, { matches });
+    }
   }
   function render(){
     state.adminLoggedIn = !!(window.__siteIsAdmin && window.__siteIsAdmin());
@@ -6218,9 +4559,8 @@ window.addEventListener("DOMContentLoaded", () => {
         });
       }
     }
-    if(state.adminLoggedIn && !settings.expOutsideImported && !importingExpOutside && window.__siteExpOutsideNames){
-      const names = window.__siteExpOutsideNames();
-      if(names){ importingExpOutside = true; importExpOutsideMembers(names); }
+    if(state.adminLoggedIn && !settings.expOutsideImportedV2 && !importingExpOutside){
+      importingExpOutside = true; autoImportExpOutside();
     }
     captureManualDraft();
     // preserve horizontal scroll position of pill rows across full re-renders
@@ -6807,13 +5147,13 @@ window.addEventListener("DOMContentLoaded", () => {
         <b>☑ 「表示」チェックの影響範囲</b><br>
         <b>【反映される】</b><br>
         ・魔物襲来（クラン内）の<b>グラフ</b>と<b>表</b>：チェックを外した人は除外されます<br>
-        ・<b>遠征</b>（分析・装備タブの集計とメンバー一覧）：チェックを外した人は「クラン外のメンバー」として非表示になります<br>
         ・<b>名簿の閲覧モード</b>：チェックが入っている人だけ、この並び順で表示されます<br>
         <b>【反映されない】</b><br>
         ・魔物襲来の「ランキング」「未参加一覧」、順位・スコア登録の候補、データ管理、CSV、個人ページ<br>
-        ・遠征の生データ（戦績一覧）、OCR取り込み<br>
+        ・<b>遠征ページ</b>（遠征の「クラン外」はページ内で別に管理されます）<br>
+        ※ 遠征ページで「クラン外」にいるメンバーは、チェックを外した状態でこの一覧に取り込まれます（初回は自動／以後は「遠征のクラン外メンバーを取り込む」ボタン）。<br>
         ※ チェックを外してもデータは消えません。データごと消したい場合は「削除」を使ってください。<br>
-        ※ 並び順（↑↓）は、名簿の閲覧モード・遠征のメンバー一覧・魔物襲来のグラフ候補に反映されます。`);
+        ※ 並び順（↑↓）は、名簿の閲覧モードと魔物襲来のグラフ候補に反映されます。`);
     }
     return box(`
       <b>☑ 「表示」チェックの影響範囲</b><br>
@@ -6871,6 +5211,7 @@ window.addEventListener("DOMContentLoaded", () => {
           <span class="mi-label" style="margin:0;">並べ替え：</span>
           <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="sortRoster" data-val="name">名前順</button>
           <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="sortRoster" data-val="score">最新スコア順</button>
+          ${scope==='internal' ? `<button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="importExpOutside" style="margin-left:auto;">遠征のクラン外メンバーを取り込む</button>` : ''}
         </div>
         ` : ''}
         ${shown.length ? shown.map((m,i)=>renderRosterRow(scope, m, i, shown.length)).join('') : `<div class="mi-empty" style="padding:14px 0;">${roster.length ? '表示中の'+lbl.title+'がいません' : lbl.title+'が登録されていません'}</div>`}
@@ -7347,6 +5688,13 @@ window.addEventListener("DOMContentLoaded", () => {
     const sd = scopedState();
 
     if(action==='setScope'){ state.scope = val; state.modal = null; render(); return; }
+    if(action==='importExpOutside'){
+      try{
+        const n = await addExpOutsideMembers();
+        showToast(n ? `遠征のクラン外メンバー${n}名を非表示メンバーとして追加しました` : '追加するクラン外メンバーはいませんでした');
+      }catch(e){ console.error(e); showToast('遠征データの取得に失敗しました'); }
+      return;
+    }
     if(action==='openPersonalLogin'){ if(window.openMiPersonal) window.openMiPersonal(); return; }
     if(action==='rosterSub'){ state.rosterSub = val==='cross' ? 'cross' : 'internal'; render(); return; }
     if(action==='tab'){ state.tab = (val==='admin' && !state.personalLoggedIn) ? 'personal' : val; render(); return; }
@@ -7633,7 +5981,10 @@ window.addEventListener("DOMContentLoaded", () => {
       const lbl = scopeLabel(scope);
       const ownEntries = getEntries(scope).filter(e=>e.name===val);
       const dateList = [...new Set(ownEntries.map(e=>e.date))].sort();
-      const sum = (scope==='internal' && window.__siteMemberDataSummary) ? window.__siteMemberDataSummary(val) : null;
+      let sum = null, expFailed = false;
+      if(scope==='internal'){
+        try{ sum = await expDataOfMember(val); }catch(e){ console.error(e); expFailed = true; }
+      }
       const isOwner = scope==='internal' && settings.ownerMemberName===val;
       const dateText = dateList.length>30
         ? dateList.slice(0,30).map(d=>fmtDateJP(d)).join('、') + `…ほか${dateList.length-30}日分`
@@ -7641,11 +5992,10 @@ window.addEventListener("DOMContentLoaded", () => {
       const items = [];
       items.push(`■ 魔物襲来（${scope==='internal'?'クラン内':'クロスサーバー'}）の順位・スコア記録：${dateList.length}日分` + (dateList.length ? `\n　${dateText}` : ''));
       if(sum){
-        items.push(`■ 遠征の戦績：${sum.expRecords}件（${sum.expDates}日分）`);
-        items.push(`■ 遠征の個人装備データ：${sum.equip ? 'あり' : 'なし'}`);
-        items.push(`■ 名簿のプロフィール（役職・メモ）：${sum.profile ? 'あり' : 'なし'}`);
-        items.push(`■ 魔物襲来の旧記録（データ管理）：${sum.legacyRecords}件`);
-        items.push(`■ 名寄せ辞書の登録：${sum.aliases}件`);
+        items.push(`■ 遠征ページのメンバーカード（戦力・装備・ルーン・レーン）：${sum.playerDocs.length}件`);
+        items.push(`■ 遠征ページの戦績：${sum.rows}件（${sum.weekHits.length}週分）`);
+      } else if(expFailed){
+        items.push(`■ 遠征ページのデータ：確認できなかったため、今回は削除されません`);
       }
       items.push(`■ 旧名の紐づけ・表示／非表示の設定・並び順${scope==='cross' && settings.homeClan===val ? '・自クランの設定' : ''}`);
       let warning = `⚠ 「${val}」を${lbl.panel}から削除します。\n\nこの操作は取り消せません。保存されている以下のデータがすべて完全に削除されます：\n\n${items.join('\n')}\n\n`;
@@ -7661,7 +6011,9 @@ window.addEventListener("DOMContentLoaded", () => {
         await saveSettings();
         setEntries(scope, getEntries(scope).filter(e=>e.name!==val));
         await persistEntries(scope);
-        if(scope==='internal' && window.__siteMemberRemoved) window.__siteMemberRemoved(val);
+        if(scope==='internal' && sum){
+          try{ await expDeleteMember(val); }catch(e){ console.error(e); alert('遠征ページのデータの削除に失敗しました。名簿と魔物襲来の記録は削除済みです。'); }
+        }
         showToast(`「${val}」と保存データをすべて削除しました`);
       }
       return;
@@ -7714,7 +6066,9 @@ window.addEventListener("DOMContentLoaded", () => {
       if(scope==='internal' && settings.ownerMemberName===oldName) settings.ownerMemberName = newName;
       await saveSettings();
 
-      if(scope==='internal' && window.__siteMemberRenamed) window.__siteMemberRenamed(oldName, newName);
+      if(scope==='internal'){
+        try{ await expRenameMember(oldName, newName); }catch(e){ console.error(e); alert('遠征ページ側の名前の変更に失敗しました。名簿と魔物襲来の記録は変更済みです。'); }
+      }
       showToast(`「${oldName}」を「${newName}」に変更しました`);
       return;
     }
