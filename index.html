@@ -554,32 +554,7 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
       <!-- タブ4：クラン遠征（PvP） -->
       <section id="tab-expedition" class="hidden space-y-3"></section>
 
-      <!-- タブ5：登録・管理（管理者専用） -->
-      <section id="tab-upload" class="hidden space-y-4">
-        <div id="ocrLockedView" class="bg-white rounded-lg border border-[#E5DED4] p-6 text-center space-y-3">
-          <h2 class="font-title font-bold text-base">管理者専用エリア</h2>
-          <p class="text-xs text-[#6E6762] leading-relaxed">バックアップの保存・復元を行うには、管理者パスワードでロックを解除してください。</p>
-          <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-md bg-[#1E5A8C] text-white font-bold text-xs">パスワードを入力する</button>
-        </div>
-
-        <div id="ocrUnlockedView" class="hidden space-y-4">
-          <!-- 魔物襲来OCR（廃止・非表示） -->
-          
-          <!-- バックアップ -->
-          <div class="bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
-            <div><h3 class="font-bold text-xs">データのバックアップ・復元</h3><p class="text-[11px] text-[#6E6762] mt-0.5">Wiki・スキルTier表をJSON保存・復元できます（魔物襲来・名簿・遠征はクラウド保存のため対象外）。</p></div>
-            <div class="flex gap-2">
-              <button type="button" onclick="exportBackupJson()" class="flex-1 py-2 px-3 rounded-md bg-[#231F1E] text-white font-bold text-xs">バックアップを保存</button>
-              <label class="flex-1 py-2 px-3 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] font-bold text-xs text-center cursor-pointer">
-                <input type="file" id="backupImportInput" accept=".json,application/json" class="hidden" onchange="importBackupJson(event)">ファイルから復元
-              </label>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      <!-- タブ6：攻略Wiki & スキルTier -->
+      <!-- タブ5：攻略Wiki & スキルTier -->
       <section id="tab-wiki" class="hidden space-y-3">
         <div id="wikiSubTabBar" class="bg-white rounded-lg border border-[#E5DED4] p-1.5 grid grid-cols-2 gap-1.5">
           <button type="button" id="wikiSubBtn-wiki" onclick="setWikiSubTab('wiki')" class="py-1.5 rounded-md text-xs font-bold bg-[#231F1E] text-white">攻略Wiki</button>
@@ -650,12 +625,34 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
         </article>
         </div>
         <div id="wikiSubPanel-tier" class="hidden space-y-3"></div>
+
+        <!-- バックアップ・復元（管理者専用） -->
+        <div id="wikiBackupCard" class="hidden bg-white rounded-lg border border-[#E5DED4] p-4 space-y-3">
+          <div>
+            <h3 class="font-bold text-xs">💾 データのバックアップ・復元（管理者専用）</h3>
+            <p class="text-[11px] text-[#6E6762] mt-0.5">攻略Wikiのページ・カテゴリと、スキルTier表をファイルに保存／復元できます。</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="exportBackupJson()" class="flex-1 py-2 px-3 rounded-md bg-[#231F1E] text-white font-bold text-xs">バックアップを保存</button>
+            <label class="flex-1 py-2 px-3 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] font-bold text-xs text-center cursor-pointer">
+              <input type="file" id="backupImportInput" accept=".json,application/json" class="hidden" onchange="importBackupJson(event)">ファイルから復元
+            </label>
+          </div>
+          <div class="p-3 rounded-md bg-[#F8F5F0] border border-[#E5DED4] text-[11px] text-[#6E6762] leading-relaxed space-y-2">
+            <div class="font-bold text-[#231F1E]">使い方</div>
+            <div><b>● なぜ必要？</b><br>WikiとスキルTier表は、この端末のブラウザの中に保存されています。ブラウザの履歴・サイトデータを消したり、端末を買い替えたりすると消えてしまうため、ときどきバックアップを取っておくと安心です。</div>
+            <div><b>● 保存するとき</b><br>「バックアップを保存」を押すと、<span class="num">tamanegi-backup-日付.json</span> というファイルがダウンロードされます。Wikiを大きく編集する前や、ブラウザのデータを消す前に保存してください。</div>
+            <div><b>● 復元するとき</b><br>「ファイルから復元」を押して、保存しておいた <span class="num">.json</span> ファイルを選びます。確認画面で「OK」を押すと、<b>今のWiki・Tier表がファイルの内容で上書き</b>されます（元には戻せません）。</div>
+            <div><b>● 別の端末・ブラウザへ引っ越すとき</b><br>古い方で「バックアップを保存」→ 新しい方で管理者ログインして「ファイルから復元」。</div>
+            <div><b>● 対象外のデータ</b><br>魔物襲来のスコア・名簿・個人ページ・遠征ページはクラウド（Firestore）に保存されているため、このバックアップには含まれません（端末を変えても同じ内容が見られます）。</div>
+          </div>
+        </div>
       </section>
     </main>
 
-    <!-- 下部固定ナビ（6タブ：遠征は登録・管理の左、Wikiは一番右） -->
+    <!-- 下部固定ナビ（5タブ：Wikiは一番右） -->
     <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-sm border-t border-[#E5DED4]">
-      <div id="bottomNavGrid" class="max-w-xl md:max-w-3xl mx-auto grid grid-cols-6 py-1.5">
+      <div id="bottomNavGrid" class="max-w-xl md:max-w-3xl mx-auto grid grid-cols-5 py-1.5">
         <button type="button" onclick="switchTab('ranking', true)" id="nav-ranking" class="nav-btn flex flex-col items-center py-1 text-[#1E5A8C]">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
           <span class="text-[10px] font-bold mt-1">魔物襲来</span>
@@ -671,10 +668,6 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
         <button type="button" onclick="switchTab('expedition', true)" id="nav-expedition" class="nav-btn flex flex-col items-center py-1 text-[#6E6762]">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z"/></svg>
           <span class="text-[10px] font-medium mt-1">遠征</span>
-        </button>
-        <button type="button" onclick="switchTab('upload', true)" id="nav-upload" class="nav-btn flex flex-col items-center py-1 text-[#6E6762]">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-          <span class="text-[10px] font-medium mt-1">登録・管理</span>
         </button>
         <button type="button" onclick="switchTab('wiki', true)" id="nav-wiki" class="nav-btn flex flex-col items-center py-1 text-[#6E6762]">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
@@ -1105,7 +1098,7 @@ async function lockScreenAdminLogin() {
 function switchTab(tab, fromNav) {
   document.body.classList.toggle("exp-wide", tab === "expedition");
   closeWikiDrawer();
-  ["ranking","tip","roster","expedition","upload","wiki"].forEach(t => {
+  ["ranking","tip","roster","expedition","wiki"].forEach(t => {
     document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tab);
     const b = document.getElementById(`nav-${t}`);
     if (b) { b.classList.toggle("text-[#1E5A8C]", t === tab); b.classList.toggle("text-[#6E6762]", t !== tab); }
@@ -1174,8 +1167,8 @@ function updateAdminUI() {
     : "shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap";
   txt.textContent = ADMIN_BTN_LABEL;
   syncPersonalBtn();
-  document.getElementById("ocrLockedView").classList.toggle("hidden", isAdminAuthenticated);
-  document.getElementById("ocrUnlockedView").classList.toggle("hidden", !isAdminAuthenticated);
+  const bk = document.getElementById("wikiBackupCard");
+  if (bk) bk.classList.toggle("hidden", !isAdminAuthenticated);
   ["addWikiPageBtn","wikiDrawerFooter","editWikiBtn"].forEach(id => {
     document.getElementById(id).classList.toggle("hidden", !isAdminAuthenticated);
   });
@@ -4475,36 +4468,10 @@ window.addEventListener("DOMContentLoaded", () => {
   // ---------- render root ----------
   let lastRosterSig = null;
   // ---------- 遠征ページ（Firestore: players / expeditions）との連携 ----------
-  // 遠征ページは players（メンバーカード。lane が -1 のものが「クラン外」）と
+  // 遠征ページは players（メンバーカード）と
   // expeditions（週ごとの戦績。matches[].players[] に各メンバーの記録）に保存している。
   const expPlayersCol = collection(db, 'players');
   const expWeeksCol   = collection(db, 'expeditions');
-  async function fetchExpOutsideNames(){
-    const snap = await getDocs(expPlayersCol);
-    return [...new Set(snap.docs.map(d=>d.data()).filter(p=>p && p.name && Number(p.lane)===-1).map(p=>p.name))];
-  }
-  // 遠征のクラン外メンバーを、チェックを外した（非表示）状態でメンバー管理（クラン内）に追加する。追加した人数を返す
-  async function addExpOutsideMembers(){
-    const names = await fetchExpOutsideNames();
-    const base = scopeRoster('internal').slice();
-    const add = names.filter(n=>!base.includes(n) && !findCurrentNameOfFormer('internal', n));
-    if(!settings.visibility) settings.visibility = {};
-    if(!Array.isArray(settings.visibility.internal)) settings.visibility.internal = base.slice();
-    if(add.length){
-      settings.members = [...base, ...add];
-      settings.visibility.internal = settings.visibility.internal.filter(n=>!add.includes(n));
-    }
-    settings.expOutsideImportedV2 = true;
-    await saveSettings();
-    return add.length;
-  }
-  let importingExpOutside = false;
-  async function autoImportExpOutside(){
-    try{
-      const n = await addExpOutsideMembers();
-      if(n) showToast(`遠征のクラン外メンバー${n}名を非表示メンバーとして追加しました`);
-    }catch(e){ console.error('遠征のクラン外メンバー取り込みに失敗', e); }
-  }
   // 指定メンバーの遠征データ（メンバーカードと週ごとの戦績）を集める
   async function expDataOfMember(name){
     const [ps, ws] = await Promise.all([getDocs(expPlayersCol), getDocs(expWeeksCol)]);
@@ -4558,9 +4525,6 @@ window.addEventListener("DOMContentLoaded", () => {
           homeClan: settings.homeClan||''
         });
       }
-    }
-    if(state.adminLoggedIn && !settings.expOutsideImportedV2 && !importingExpOutside){
-      importingExpOutside = true; autoImportExpOutside();
     }
     captureManualDraft();
     // preserve horizontal scroll position of pill rows across full re-renders
@@ -5151,7 +5115,6 @@ window.addEventListener("DOMContentLoaded", () => {
         <b>【反映されない】</b><br>
         ・魔物襲来の「ランキング」「未参加一覧」、順位・スコア登録の候補、データ管理、CSV、個人ページ<br>
         ・<b>遠征ページ</b>（遠征の「クラン外」はページ内で別に管理されます）<br>
-        ※ 遠征ページで「クラン外」にいるメンバーは、チェックを外した状態でこの一覧に取り込まれます（初回は自動／以後は「遠征のクラン外メンバーを取り込む」ボタン）。<br>
         ※ チェックを外してもデータは消えません。データごと消したい場合は「削除」を使ってください。<br>
         ※ 並び順（↑↓）は、名簿の閲覧モードと魔物襲来のグラフ候補に反映されます。`);
     }
@@ -5211,7 +5174,6 @@ window.addEventListener("DOMContentLoaded", () => {
           <span class="mi-label" style="margin:0;">並べ替え：</span>
           <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="sortRoster" data-val="name">名前順</button>
           <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="sortRoster" data-val="score">最新スコア順</button>
-          ${scope==='internal' ? `<button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="importExpOutside" style="margin-left:auto;">遠征のクラン外メンバーを取り込む</button>` : ''}
         </div>
         ` : ''}
         ${shown.length ? shown.map((m,i)=>renderRosterRow(scope, m, i, shown.length)).join('') : `<div class="mi-empty" style="padding:14px 0;">${roster.length ? '表示中の'+lbl.title+'がいません' : lbl.title+'が登録されていません'}</div>`}
@@ -5688,13 +5650,6 @@ window.addEventListener("DOMContentLoaded", () => {
     const sd = scopedState();
 
     if(action==='setScope'){ state.scope = val; state.modal = null; render(); return; }
-    if(action==='importExpOutside'){
-      try{
-        const n = await addExpOutsideMembers();
-        showToast(n ? `遠征のクラン外メンバー${n}名を非表示メンバーとして追加しました` : '追加するクラン外メンバーはいませんでした');
-      }catch(e){ console.error(e); showToast('遠征データの取得に失敗しました'); }
-      return;
-    }
     if(action==='openPersonalLogin'){ if(window.openMiPersonal) window.openMiPersonal(); return; }
     if(action==='rosterSub'){ state.rosterSub = val==='cross' ? 'cross' : 'internal'; render(); return; }
     if(action==='tab'){ state.tab = (val==='admin' && !state.personalLoggedIn) ? 'personal' : val; render(); return; }
