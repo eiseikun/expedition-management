@@ -6,30 +6,13 @@
 var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5-flash-lite"];
 (function(){
   const KEY = "nekopirate_local_server_v1", HASH = "cd71a68c38874d3d5f3d3676828a3da012a4f787f0b31dc6afb8ae7421b9ac04", HASH2 = "1a2c05e8033bfd5faa2d8502f8bd6e94ccafe25514cbab94598d8d3e2a3bd205";
-  const names = ["ミケ船長","トラ航海士","クロ砲手","シロ料理長","サバ見張り","ブチ操舵手","チャトラ見習い","ハチワレ水夫"];
-  const roles = ["リーダー","サブ","主力","主力","メンバー","メンバー","見習い","メンバー"];
-  const base = [46, 38, 31, 27, 22, 18, 12, 15];
-  const days = ["月","火","水","木","金","土","日"];
-  const fac = [0.95,1.05,1,1.1,0.9,1.15,1.0];
   const pad = n => String(n).padStart(2,"0");
   const ds = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
   function seed(){
-    const now = new Date(), dow = (now.getDay()+6)%7;
-    const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate()-dow);
-    let r = 7; const rnd = () => (r = (r*9301+49297)%233280)/233280;
-    const records = [];
-    for (let w=-1; w<=-1; w++) for (let i=0;i<0;i++){
-      const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate()+w*7+i);
-      if (d > now) continue;
-      names.forEach((n,k)=>{
-        if (rnd() < 0.06) return;
-        const v = base[k]*fac[i]*(0.85+rnd()*0.3);
-        records.push({ id:"rec_"+ds(d)+"_"+k, date:ds(d), day:days[i], player:n, damageStr:v.toFixed(2)+"T" });
-      });
-    }
+    const now = new Date();
     const profiles = {};
     return {
-      records,
+      records:[],
       wikiPages:[
         { id:"wiki-1", category:"基本攻略", title:"ねこ海賊団の掟", updatedAt:ds(now), body:"## ようこそ\n- ここは **ねこ海賊団** のクランサイトです\n- 毎日のスコアを記録して、みんなで順位を競おう\n> 管理者ログインで編集できます。\n## 基本立ち回り\n- 火力スキルを優先\n- ボス討伐前の準備を忘れずに" },
         { id:"wiki-2", category:"基本攻略", title:"曜日ボスの倒し方", updatedAt:ds(now), body:"## ポイント\n- 曜日ごとにボスが変わります\n- 得意な曜日を見つけて伸ばそう" }
@@ -554,40 +537,14 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
         </div>
       </section>
 
-      <!-- タブ3：クラン名簿 -->
+      <!-- タブ3：名簿（管理者専用：メンバー管理／クラン管理） -->
       <section id="tab-roster" class="hidden space-y-4">
-        <div id="rosterRealContent" class="space-y-4">
-          <div id="rosterPaneBar" class="hidden bg-white rounded-lg border border-[#E5DED4] p-1.5 grid grid-cols-2 gap-1.5">
-            <button type="button" id="rosterPaneViewBtn" onclick="setRosterPane('view')" class="py-2 rounded-md text-xs font-bold">閲覧</button>
-            <button type="button" id="rosterPaneAdminBtn" onclick="setRosterPane('admin')" class="py-2 rounded-md text-xs font-bold">管理者</button>
-          </div>
-          <div id="mi-roster-admin" class="hidden"></div>
-          <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h2 class="font-bold text-sm">クラン名簿</h2>
-                <p class="text-[11px] text-[#6E6762] mt-0.5">表示中 <span id="rosterTotalCount" class="font-bold text-[#231F1E] num">0</span> 名のメンバー</p>
-              </div>
-              <select id="rosterSortMode" onchange="renderRoster()" class="text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
-                <option value="custom">手動並び替え順</option><option value="totalBest">総合ベスト順</option><option value="nameAsc">名前順（昇順）</option><option value="countDesc">記録回数順</option><option value="latestDesc">最終参加日順</option>
-              </select>
-            </div>
-            <div id="rosterInactiveAlert" class="hidden pt-2 border-t border-[#F0EAE0]"></div>
-            <div id="rosterAdminAddBox" class="hidden pt-2.5 border-t border-[#F0EAE0] flex gap-1.5">
-              <input type="text" id="newRosterNameInput" placeholder="新しいメンバー名を追加" class="flex-1 min-w-0 text-xs border border-[#D8CFC2] rounded px-2.5 py-1.5 bg-white" onkeydown="if(event.key==='Enter') addManualRosterMember()">
-              <button type="button" onclick="addManualRosterMember()" class="shrink-0 text-xs font-bold px-3 py-1.5 rounded bg-[#1E5A8C] text-white">追加</button>
-            </div>
-          </div>
-          <div class="bg-white rounded-lg border border-[#E5DED4] overflow-hidden"><div id="rosterList" class="divide-y divide-[#F0EAE0]"></div></div>
-          <div id="hiddenRosterCard" class="hidden bg-white rounded-lg border border-[#E5DED4] overflow-hidden">
-            <div class="px-3.5 py-2.5 border-b border-[#E5DED4] bg-[#F8F5F0] flex items-center justify-between">
-              <span class="font-bold text-xs text-[#6E6762]">非表示中のメンバー（データは保持）</span>
-              <span id="hiddenRosterCount" class="text-[11px] font-bold text-[#6E6762] num">0名</span>
-            </div>
-            <div id="hiddenRosterList" class="divide-y divide-[#F0EAE0]"></div>
-          </div>
+        <div id="rosterLockedView" class="bg-white rounded-lg border border-[#E5DED4] p-6 text-center space-y-1">
+          <div class="text-2xl">🔒</div>
+          <h2 class="font-bold text-sm">管理者専用</h2>
+          <p class="text-xs text-[#6E6762]">右上の「⚙管理者」ボタンからログインしてください。</p>
         </div>
-        
+        <div id="mi-roster-admin"></div>
       </section>
 
       <!-- タブ4：クラン遠征（PvP） -->
@@ -884,20 +841,27 @@ const ACCESS_TOKEN_KEY = "nekopirate_access_token_v1";
 
 /* --- 状態 --- */
 let isAdminAuthenticated = sessionStorage.getItem("nekopirate_admin_auth") === "true";
-const PERSONAL_PASSWORD = "eisei226";
+const PERSONAL_HASH = "1a2c05e8033bfd5faa2d8502f8bd6e94ccafe25514cbab94598d8d3e2a3bd205";
+async function sha256Hex(s) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s || "")));
+  return Array.from(new Uint8Array(d)).map(x => x.toString(16).padStart(2, "0")).join("");
+}
 const ADMIN_BTN_LABEL = "⚙管理者";
 let isPersonalAuthenticated = sessionStorage.getItem("nekopirate_personal_auth") === "true" && isAdminAuthenticated;
 if (!isPersonalAuthenticated) sessionStorage.removeItem("nekopirate_personal_auth");
 window.__siteIsPersonal = () => isPersonalAuthenticated;
 window.__sitePersonalLogin = async function (pw) {
-  if (pw !== PERSONAL_PASSWORD) return false;
+  let h = "";
+  try { h = await sha256Hex(pw); } catch (e) {}
+  if (h !== PERSONAL_HASH) return false;
   isPersonalAuthenticated = true;
   sessionStorage.setItem("nekopirate_personal_auth", "true");
   if (!isAdminAuthenticated) {
     // 個人ページにログインすると、管理者ログインは不要になる
-    isAdminAuthenticated = true; adminPassToken = PERSONAL_PASSWORD;
+    isAdminAuthenticated = true; adminPassToken = pw;
+    sessionStorage.setItem("nekopirate_admin_via_personal", "true");
     sessionStorage.setItem("nekopirate_admin_auth", "true");
-    sessionStorage.setItem("nekopirate_admin_token", PERSONAL_PASSWORD);
+    sessionStorage.setItem("nekopirate_admin_token", pw);
     skillTierSearch = ""; expEquipSearch = "";
     updateAdminUI();
     await loadStateFromServer();
@@ -910,27 +874,12 @@ window.__sitePersonalLogout = function () {
   isPersonalAuthenticated = false;
   sessionStorage.removeItem("nekopirate_personal_auth");
   // 個人ページ経由で入った管理者モードは、個人ページのログアウトで一緒に閉じる
-  if (isAdminAuthenticated && adminPassToken === PERSONAL_PASSWORD) logoutAdmin();
+  if (isAdminAuthenticated && sessionStorage.getItem("nekopirate_admin_via_personal") === "true") logoutAdmin();
   else updateAdminUI();
 };
-let rosterPane = "view";
-window.__siteIsAdmin = () => isAdminAuthenticated;
-function rosterAdminUI() { return isAdminAuthenticated && rosterPane === "admin"; }
-function setRosterPane(p) {
-  rosterPane = (p === "admin" && isAdminAuthenticated) ? "admin" : "view";
-  syncRosterPane();
-  renderRoster();
-}
 function syncRosterPane() {
-  if (!isAdminAuthenticated) rosterPane = "view";
-  const act = "py-2 rounded-md text-xs font-bold bg-[#231F1E] text-white", idle = "py-2 rounded-md text-xs font-bold bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]";
-  const bar = document.getElementById("rosterPaneBar");
-  if (!bar) return;
-  bar.classList.toggle("hidden", !isAdminAuthenticated);
-  document.getElementById("rosterPaneViewBtn").className = rosterPane === "view" ? act : idle;
-  document.getElementById("rosterPaneAdminBtn").className = rosterPane === "admin" ? act : idle;
-  document.getElementById("mi-roster-admin").classList.toggle("hidden", !rosterAdminUI());
-  document.getElementById("rosterAdminAddBox").classList.toggle("hidden", !rosterAdminUI());
+  const lk = document.getElementById("rosterLockedView");
+  if (lk) lk.classList.toggle("hidden", isAdminAuthenticated);
 }
 function openMiPersonal() {
   switchTab("ranking", true);
@@ -1369,7 +1318,7 @@ function switchTab(tab, fromNav) {
     if (b) { b.classList.toggle("text-[#1E5A8C]", t === tab); b.classList.toggle("text-[#6E6762]", t !== tab); }
   });
   syncPersonalBtn();
-  if (tab === "roster") renderRoster();
+  if (tab === "roster") syncRosterPane();
   if (tab === "expedition") renderExpeditionMain();
   if (tab === "upload") { renderAliasRows(); renderDataManager(); }
   if (tab === "wiki") {
@@ -1410,7 +1359,7 @@ function logoutAdmin() {
   isAdminAuthenticated = false; adminPassToken = "";
   isPersonalAuthenticated = false;
   sessionStorage.removeItem("nekopirate_admin_auth"); sessionStorage.removeItem("nekopirate_admin_token");
-  sessionStorage.removeItem("nekopirate_personal_auth");
+  sessionStorage.removeItem("nekopirate_personal_auth"); sessionStorage.removeItem("nekopirate_admin_via_personal");
   updateAdminUI(); refreshAllViews(); closeAuthModal();
 }
 const LOCK_ICON_CLOSED = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
@@ -1441,7 +1390,6 @@ function updateAdminUI() {
   document.body.classList.toggle("admin-mode", isAdminAuthenticated);
   document.getElementById("adminModeBanner").classList.toggle("hidden", !isAdminAuthenticated);
   syncRosterPane();
-  if (typeof renderRoster === "function") { try { renderRoster(); } catch (e) {} }
   if (window.miApi) window.miApi.syncAdmin();
 }
 
@@ -1455,7 +1403,7 @@ function syncRosterMembers() {
 }
 function refreshAllViews() {
   syncRosterMembers();
-  renderRoster(); renderDataManager(); renderWiki();
+  renderDataManager(); renderWiki();
   if (!document.getElementById("tab-expedition").classList.contains("hidden")) renderExpeditionMain();
   if (!document.getElementById("tab-wiki").classList.contains("hidden") && wikiSubTab === "tier") renderSkillTier();
 }
@@ -1471,112 +1419,6 @@ function refreshAllViews() {
 /* =====================================================================
    タブ3：クラン名簿
    ===================================================================== */
-function renderRoster() {
-  syncRosterMembers();
-  const sortMode = document.getElementById("rosterSortMode").value;
-  const allStats = rosterMeta.order.map((name, orderIdx) => {
-    const mRecs = records.filter(r=>r.player===name);
-    const byD = {}; let latest = "";
-    mRecs.forEach(r => { const v = parseNum(r.damageStr); if (!byD[r.day]||v>byD[r.day]) byD[r.day]=v; if (!latest||r.date>latest) latest=r.date; });
-    const prof = rosterMeta.profiles[name] || { role: name===CLAN_CONFIG.leaderName?"リーダー":"", note:"" };
-    const gapDays = latest ? daysSince(latest) : 999;
-    return { name, orderIdx, totalBest:Object.values(byD).reduce((a,b)=>a+b,0), count:mRecs.length, latestDate:latest||"-", gapDays, role:prof.role||"", note:prof.note||"", hidden:isPlayerHidden(name) };
-  });
-  const vis = allStats.filter(m=>!m.hidden), hid = allStats.filter(m=>m.hidden);
-  document.getElementById("rosterTotalCount").textContent = String(vis.length);
-
-  // 管理者限定：3日以上スコア登録がないメンバーの警告サマリー
-  const alertBox = document.getElementById("rosterInactiveAlert");
-  if (alertBox) {
-    const inactiveList = vis.filter(m => m.gapDays >= 3);
-    if (rosterAdminUI() && inactiveList.length) {
-      alertBox.classList.remove("hidden");
-      alertBox.innerHTML = `<div class="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
-        <div class="font-bold flex items-center justify-between gap-2">
-          <span>⚠ 3日以上スコア未登録（管理者専用）</span>
-          <span class="px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 font-bold text-[10px] num">${inactiveList.length}名</span>
-        </div>
-        <div class="text-[10px] text-amber-800 leading-relaxed">${inactiveList.map(m => `${esc(m.name)}(${m.count===0?'未登録':`${m.gapDays}日`})`).join(" / ")}</div>
-      </div>`;
-    } else {
-      alertBox.classList.add("hidden");
-      alertBox.innerHTML = "";
-    }
-  }
-
-  if (sortMode==="custom") vis.sort((a,b)=>a.orderIdx-b.orderIdx);
-  else if (sortMode==="totalBest") vis.sort((a,b)=>b.totalBest-a.totalBest);
-  else if (sortMode==="nameAsc") vis.sort((a,b)=>a.name.localeCompare(b.name,"ja"));
-  else if (sortMode==="countDesc") vis.sort((a,b)=>b.count-a.count);
-  else vis.sort((a,b)=>(b.latestDate==="-"?"":b.latestDate).localeCompare(a.latestDate==="-"?"":a.latestDate));
-
-  const canReorder = rosterAdminUI() && sortMode==="custom";
-  document.getElementById("rosterList").innerHTML = vis.length ? vis.map((m,i) => {
-    const encN = encodeURIComponent(m.name);
-    const showWarn = rosterAdminUI() && m.gapDays >= 3;
-    const isSevere = m.gapDays >= 7 || m.count === 0;
-    const warnBadge = showWarn
-      ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${isSevere?'bg-red-50 text-red-700 border-red-200':'bg-amber-50 text-amber-800 border-amber-200'}">⚠ ${m.count===0?'スコア未登録':`${m.gapDays}日未登録`}</span>`
-      : '';
-    const rowBg = m.name===CLAN_CONFIG.leaderName ? 'bg-[#F2F8FC]' : (showWarn ? (isSevere ? 'bg-red-50/30' : 'bg-amber-50/30') : 'bg-white');
-    return `<div class="px-3.5 py-3 flex items-start justify-between gap-2 ${rowBg}">
-      <div class="flex items-start gap-2.5 min-w-0 flex-1">
-        <span class="w-5 text-center text-[11px] font-bold text-[#6E6762] num pt-0.5 shrink-0">${i+1}</span>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="font-bold text-sm truncate">${esc(m.name)}</span>
-            ${m.role?`<span class="text-[10px] px-1.5 border border-[#F2D3D6] bg-[#EAF3FB] text-[#1E5A8C] rounded">${esc(m.role)}</span>`:''}
-            ${warnBadge}
-          </div>
-          <div class="text-[11px] text-[#6E6762] mt-0.5 num">総合ベスト: <strong class="text-[#231F1E]">${fmtNum(m.totalBest)}</strong> ／ ${m.count}回 ／ 最終: ${m.latestDate}</div>
-          ${m.note&&!rosterAdminUI()?`<div class="text-[11px] text-[#6E6762] mt-1 bg-[#F3F6F9] px-2 py-1 rounded border border-[#F0EAE0]">${esc(m.note)}</div>`:''}
-          ${rosterAdminUI()?`<div class="mt-2 flex gap-1.5"><input type="text" value="${esc(m.role)}" onchange="updateRosterProfile('${encN}','role',this.value)" placeholder="役職" class="w-20 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white"><input type="text" value="${esc(m.note)}" onchange="updateRosterProfile('${encN}','note',this.value)" placeholder="メモ" class="flex-1 min-w-0 text-[11px] border border-[#D8CFC2] rounded px-2 py-1 bg-white"></div>`:''}
-        </div>
-      </div>
-      <div class="flex items-center gap-1 shrink-0">
-        ${canReorder?`<button type="button" onclick="moveRosterMember('${encN}',-1)" ${i===0?'disabled':''} class="w-6 h-6 rounded border border-[#E5DED4] bg-[#F3F6F9] text-xs font-bold disabled:opacity-30">↑</button><button type="button" onclick="moveRosterMember('${encN}',1)" ${i===vis.length-1?'disabled':''} class="w-6 h-6 rounded border border-[#E5DED4] bg-[#F3F6F9] text-xs font-bold disabled:opacity-30">↓</button>`:''}
-        ${rosterAdminUI()?`<button type="button" onclick="hideRosterMember('${encN}')" class="px-2 h-6 rounded border border-[#E5DED4] bg-[#F3F6F9] text-[10px] font-bold text-[#6E6762]">非表示</button>`:''}
-        ${rosterAdminUI()&&m.count===0?`<button type="button" onclick="removeRosterMember('${encN}')" class="w-6 h-6 rounded border border-red-200 bg-red-50 text-red-700 text-[11px] font-bold">✕</button>`:''}
-      </div>
-    </div>`;
-  }).join("") : `<div class="p-6 text-center text-xs text-[#6E6762]">表示中のメンバーはいません。</div>`;
-
-  const hc = document.getElementById("hiddenRosterCard");
-  if (rosterAdminUI() && hid.length) {
-    hc.classList.remove("hidden");
-    document.getElementById("hiddenRosterCount").textContent = `${hid.length}名`;
-    document.getElementById("hiddenRosterList").innerHTML = hid.map(m =>
-      `<div class="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-[#F3F6F9]/60 text-xs"><div><div class="font-bold text-[#6E6762]">${esc(m.name)}</div><div class="text-[10px] text-[#6E6762]">保持: ${m.count}回</div></div><button type="button" onclick="unhideRosterMember('${encodeURIComponent(m.name)}')" class="px-2.5 py-1 rounded border border-[#D8CFC2] bg-white font-bold text-[11px]">再表示</button></div>`
-    ).join("");
-  } else hc.classList.add("hidden");
-}
-function addManualRosterMember() {
-  if (!isAdminAuthenticated) return;
-  const inp = document.getElementById("newRosterNameInput"), n = inp.value.trim();
-  if (!n) return;
-  if (!rosterMeta.order.includes(n)) rosterMeta.order.push(n);
-  rosterMeta.hidden = rosterMeta.hidden.filter(x=>x!==n);
-  inp.value = ""; saveState(); refreshAllViews();
-}
-function updateRosterProfile(encN, f, v) {
-  if (!isAdminAuthenticated) return;
-  const n = decodeURIComponent(encN);
-  rosterMeta.profiles[n] = rosterMeta.profiles[n] || { role:"", note:"" };
-  rosterMeta.profiles[n][f] = v.trim(); saveState(); renderRoster();
-}
-function moveRosterMember(encN, delta) {
-  if (!isAdminAuthenticated) return;
-  const n = decodeURIComponent(encN), vis = rosterMeta.order.filter(x=>!isPlayerHidden(x));
-  const i = vis.indexOf(n), t = i + delta;
-  if (i<0 || t<0 || t>=vis.length) return;
-  const a = rosterMeta.order.indexOf(n), b = rosterMeta.order.indexOf(vis[t]);
-  [rosterMeta.order[a], rosterMeta.order[b]] = [rosterMeta.order[b], rosterMeta.order[a]];
-  saveState(); renderRoster();
-}
-function hideRosterMember(encN) { const n = decodeURIComponent(encN); if (!rosterMeta.hidden.includes(n)) rosterMeta.hidden.push(n); saveState(); refreshAllViews(); }
-function unhideRosterMember(encN) { const n = decodeURIComponent(encN); rosterMeta.hidden = rosterMeta.hidden.filter(x=>x!==n); saveState(); refreshAllViews(); }
-function removeRosterMember(encN) { const n = decodeURIComponent(encN); if (!confirm(`「${n}」を名簿から削除しますか？`)) return; rosterMeta.order = rosterMeta.order.filter(x=>x!==n); delete rosterMeta.profiles[n]; saveState(); renderRoster(); }
-
 /* =====================================================================
    タブ4：クラン遠征（PvP）完全刷新版
    ・戦闘時間に左右されない「火力シェア% × 期待シェア比 × 耐久シェア% × 生存率%」
@@ -5372,7 +5214,7 @@ window.addEventListener("DOMContentLoaded", () => {
   const WEEKDAYS = ['月','火','水','木','金','土','日'];
   const BOSS_MAP = {'月':'墓守り','火':'ファイアドラゴン','水':'バルログ','木':'メデューサ','金':'ストーンマン','土':'一つ目の魔道士','日':'鎌の魔道士'};
   const LINE_COLORS = ['#1E7F70','#C9961A','#D0454A','#6F5FD0','#3E9F58','#D17A2E','#2F7FC0','#A89B1E'];
-  const DEFAULT_SETTINGS = {password:'pass111', clanName:'', members:[], clans:[], homeClan:'', visibility:{}, nameHistory:{internal:{}, cross:{}}, ownerMemberName:'えいせい'};
+  const DEFAULT_SETTINGS = {clanName:'', members:[], clans:[], homeClan:'', visibility:{}, nameHistory:{internal:{}, cross:{}}, ownerMemberName:'えいせい'};
   const UNRANKED_MIN = 16; // 通常は15位までしか記録しないため、ランク外は16位として扱う（Tを超えた16位以降が記録されている日は、その次点まで繰り下げる）
   const PRESET_CLAN_ORDER = ['魔導特務隊','最狂会','IgnisFloris','ポケポケ会','PopoWarren','やまだ家','ねこ海賊団','たまねぎ班','アチャ伝','天狼の戦弓団','猫の旅'];
 
@@ -5381,7 +5223,7 @@ window.addEventListener("DOMContentLoaded", () => {
   let memberKnownMonths = new Set(); // which "YYYY-MM" shard docs currently exist in Firestore
   let clanKnownMonths = new Set();
   let settings = {...DEFAULT_SETTINGS};
-  let personalData = {password:'private123', list:[], raids:[]}; // raids: {id,date,totalRaw,totalNum,raid1Raw,raid1Num}
+  let personalData = {list:[], raids:[]}; // raids: {id,date,totalRaw,totalNum,raid1Raw,raid1Num}
   let toastMsg = null;
   let toastTimer = null;
 
@@ -5398,10 +5240,10 @@ window.addEventListener("DOMContentLoaded", () => {
     scope:'internal', // 'internal' | 'cross'
     tab:'ranking',
     adminLoggedIn:false,
-    adminErr:false,
     personalLoggedIn:false,
     personalErr:false,
-    personalTab:'log', // 'log' | 'table' | 'graph'
+    rosterSub:'internal', // 'internal' | 'cross'
+  personalTab:'log', // 'log' | 'table' | 'graph'
     personalGraphMetric:'total', // 'total' | 'each'
     personalGraphWeekdays:[], // empty = all weekdays
     personalGraphRangeStart:null,
@@ -5417,6 +5259,9 @@ window.addEventListener("DOMContentLoaded", () => {
   function isPanelOpen(key){
     if(!(key in state.collapse)) state.collapse[key] = DEFAULT_COLLAPSE_OPEN[key] || false;
     return state.collapse[key];
+  }
+  function flatPanel(title, bodyHtml){
+    return `<div class="mi-panel"><div class="mi-panel-title">${title}</div>${bodyHtml}</div>`;
   }
   function collapsiblePanel(key, title, bodyHtml){
     const open = isPanelOpen(key);
@@ -5521,7 +5366,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }, err=>{ console.error(err); showToast('設定の取得に失敗しました'); });
 
     onSnapshot(personalRef, snap=>{
-      personalData = snap.exists() ? Object.assign({password:'private123', list:[], raids:[]}, snap.data()) : {password:'private123', list:[], raids:[]};
+      personalData = snap.exists() ? Object.assign({list:[], raids:[]}, snap.data()) : {list:[], raids:[]};
       loadedPersonal = true;
       render();
     }, err=>{ console.error(err); showToast('個人記録の取得に失敗しました'); });
@@ -6266,16 +6111,6 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  function renderHeader(){
-    const clanName = settings.clanName ? esc(settings.clanName) : 'クラン名未設定';
-    return `
-      <div class="mi-header">
-        <div class="mi-eyebrow">ARCHERO 2　·　魔物襲来</div>
-        <div class="mi-banner"><div class="mi-title">${clanName}</div></div>
-        <div class="mi-sub">CLAN &amp; CROSS-SERVER RANKING BOARD</div>
-      </div>`;
-  }
-
   function renderAdminButtonRow(){
     return `<div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
       <div class="mi-admin-btn mi-admin-btn-ghost ${state.tab==='personal'?'active':''}" data-action="tab" data-val="personal">🔒</div>
@@ -6812,13 +6647,6 @@ window.addEventListener("DOMContentLoaded", () => {
   function renderClanSettingsPanel(){
     return collapsiblePanel('clanSettings', '🛡 クラン設定', `
         <div class="mi-field">
-          <label class="mi-label">クラン名（見出しに表示されます）</label>
-          <div class="mi-row2">
-            <input class="mi-input" id="mi-clanname" placeholder="例：紅蓮の牙" value="${esc(settings.clanName||'')}">
-            <button class="mi-btn" data-action="saveClanName">保存</button>
-          </div>
-        </div>
-        <div class="mi-field">
           <label class="mi-label">自分のクラン内メンバー名（この名前の記録は個人記録にも自動で反映されます）${state.personalLoggedIn ? '' : ' 🔒'}</label>
           <div class="mi-row2">
             <input class="mi-input" id="mi-owner-name" placeholder="例：えいせい" value="${esc(settings.ownerMemberName||'')}" ${state.personalLoggedIn ? '' : 'disabled'}>
@@ -6831,7 +6659,7 @@ window.addEventListener("DOMContentLoaded", () => {
   function renderRosterPanel(scope){
     const lbl = scopeLabel(scope);
     const roster = scopeRoster(scope);
-    return collapsiblePanel('roster_'+scope, `👥 ${lbl.panel}`, `
+    return flatPanel(`👥 ${lbl.panel}`, `
         <div class="mi-field">
           <div class="mi-row2">
             <input class="mi-input" id="mi-new-name-${scope}" placeholder="${lbl.add}">
@@ -6883,8 +6711,11 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     rosterHost.innerHTML = `
       ${renderClanSettingsPanel()}
-      <div data-scope-ctx="internal">${renderRosterPanel('internal')}</div>
-      <div data-scope-ctx="cross">${renderRosterPanel('cross')}</div>
+      <div class="mi-tabs">
+        <div class="mi-tab ${state.rosterSub==='internal'?'active':''}" data-action="rosterSub" data-val="internal">👥 メンバー管理</div>
+        <div class="mi-tab ${state.rosterSub==='cross'?'active':''}" data-action="rosterSub" data-val="cross">🌐 クラン管理</div>
+      </div>
+      <div data-scope-ctx="${state.rosterSub==='cross'?'cross':'internal'}">${renderRosterPanel(state.rosterSub==='cross'?'cross':'internal')}</div>
       ${toastMsg ? `<div class="mi-toast">✓ ${esc(toastMsg)}</div>` : ''}
     `;
   }
@@ -7323,6 +7154,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const sd = scopedState();
 
     if(action==='setScope'){ state.scope = val; state.modal = null; render(); return; }
+    if(action==='rosterSub'){ state.rosterSub = val==='cross' ? 'cross' : 'internal'; render(); return; }
     if(action==='tab'){ state.tab = val; render(); return; }
     if(action==='rankDate'){ sd.rankDate = val; render(); return; }
     if(action==='graphMode'){ sd.graphMode = val; render(); return; }
@@ -7472,17 +7304,6 @@ window.addEventListener("DOMContentLoaded", () => {
       render(); return;
     }
 
-    if(action==='adminLogin'){
-      const pw = document.getElementById('mi-admin-pw').value;
-      if(pw === settings.password){
-        state.adminLoggedIn = true; state.adminErr = false;
-      } else {
-        state.adminErr = true;
-      }
-      render(); return;
-    }
-    if(action==='adminLogout'){ state.adminLoggedIn = false; render(); return; }
-
     if(action==='personalLogin'){
       const pw = document.getElementById('mi-personal-pw').value;
       const ok = window.__sitePersonalLogin ? await window.__sitePersonalLogin(pw) : false;
@@ -7571,23 +7392,6 @@ window.addEventListener("DOMContentLoaded", () => {
     if(action==='personalCsvExport'){
       const csv = personalRaidsToCsv();
       downloadCsv('personal_raids_'+todayStr()+'.csv', csv);
-      return;
-    }
-    if(action==='saveClanName'){
-      const name = document.getElementById('mi-clanname').value.trim();
-      settings.clanName = name;
-      await saveSettings();
-      showToast('保存しました');
-      return;
-    }
-    if(action==='savePassword'){
-      const input = document.getElementById('mi-new-password');
-      const newPw = input.value.trim();
-      if(!newPw){ showToast('新しいパスワードを入力してください'); return; }
-      settings.password = newPw;
-      await saveSettings();
-      input.value = '';
-      showToast('パスワードを変更しました');
       return;
     }
     if(action==='saveOwnerName'){
