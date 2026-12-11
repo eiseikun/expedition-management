@@ -395,6 +395,8 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
 .mi-former-chip button:hover{background:rgba(208,69,74,.12);}
 .mi-roster-check input{accent-color:#1E5A8C;}
 #mi-roster-admin{margin-bottom:16px;}
+#mi-roster-admin .mi-tab.active{background:#1E5A8C;color:#fff;box-shadow:none;}
+#mi-roster-admin .mi-select{width:100%;}
 
 /* ---- 管理者モード＝ダークモード（全体） ---- */
 body.admin-mode{color-scheme:dark;--bg-paper:#12161D;--bg-surface:#1E2430;--bg-subtle:#262D3A;--ink-main:#E8ECF2;--ink-sub:#A3ADBB;--border-line:#3A4352;--accent-tint:#1F3347;background:#12161D;color:#E8ECF2;}
@@ -539,7 +541,7 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
 
       <!-- タブ3：名簿（閲覧：自クラン名・メンバー一覧／管理者：メンバー管理・クラン管理） -->
       <section id="tab-roster" class="hidden space-y-4">
-        <div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
+        <div id="rosterViewCard" class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
           <div>
             <div class="text-[11px] text-[#6E6762]">自クラン</div>
             <h2 id="rosterHomeClan" class="font-title font-bold text-base text-[#231F1E]">未設定</h2>
@@ -854,7 +856,7 @@ async function sha256Hex(s) {
 }
 const ADMIN_BTN_LABEL = "⚙管理者";
 /* 魔物襲来「メンバー管理」の名簿（Firestore）をサイト全体のメンバー名の元データとして使う */
-let miRosterInfo = { members: [], homeClan: "" };
+let miRosterInfo = { members: [], visibleMembers: null, hiddenMembers: [], homeClan: "" };
 let isPersonalAuthenticated = sessionStorage.getItem("nekopirate_personal_auth") === "true" && isAdminAuthenticated;
 if (!isPersonalAuthenticated) sessionStorage.removeItem("nekopirate_personal_auth");
 window.__siteIsPersonal = () => isPersonalAuthenticated;
@@ -886,14 +888,18 @@ window.__sitePersonalLogout = function () {
   else updateAdminUI();
 };
 function renderRosterView() {
+  // 管理者モードでは閲覧用カードは出さず、下の管理パネル（クラン内／クロスサーバー）だけを表示する
+  const card = document.getElementById("rosterViewCard");
+  if (card) card.classList.toggle("hidden", !!isAdminAuthenticated);
   const nameEl = document.getElementById("rosterHomeClan");
   if (!nameEl) return;
   nameEl.textContent = miRosterInfo.homeClan || "未設定";
-  const members = miRosterInfo.members || [];
+  // メンバー管理で「表示」にチェックが入っている人だけを、管理画面と同じ並び順で表示する
+  const members = Array.isArray(miRosterInfo.visibleMembers) ? miRosterInfo.visibleMembers : (miRosterInfo.members || []);
   document.getElementById("rosterMemberCount").textContent = members.length + "名";
   document.getElementById("rosterMemberList").innerHTML = members.length
     ? members.map((n, i) => `<li class="px-3.5 py-2.5 flex items-center gap-2.5 text-sm bg-white"><span class="w-5 text-center text-[11px] font-bold text-[#6E6762] num">${i + 1}</span><span class="font-bold truncate">${esc(n)}</span></li>`).join("")
-    : `<li class="p-5 text-center text-xs text-[#6E6762] bg-white">メンバーが登録されていません。</li>`;
+    : `<li class="p-5 text-center text-xs text-[#6E6762] bg-white">表示するメンバーがいません。</li>`;
 }
 function openMiPersonal() {
   switchTab("ranking", true);
@@ -1422,11 +1428,19 @@ function syncRosterMembers() {
   if (mem.length) {
     mem.forEach(n => { if (n && !rosterMeta.order.includes(n)) rosterMeta.order.push(n); });
     rosterMeta.order = [...mem, ...rosterMeta.order.filter(n => !mem.includes(n))];
+    // 表示チェックON＝クラン内 → 遠征でも表示 / チェックOFF＝クラン外 → 遠征では非表示
+    const outside = new Set(miRosterInfo.hiddenMembers || []);
     rosterMeta.hidden = rosterMeta.hidden.filter(n => !mem.includes(n));
+    mem.forEach(n => { if (outside.has(n) && !rosterMeta.hidden.includes(n)) rosterMeta.hidden.push(n); });
   }
 }
 window.__siteApplyMiRoster = function (info) {
-  miRosterInfo = { members: Array.isArray(info && info.members) ? info.members.slice() : [], homeClan: (info && info.homeClan) || "" };
+  miRosterInfo = {
+    members: Array.isArray(info && info.members) ? info.members.slice() : [],
+    visibleMembers: Array.isArray(info && info.visibleMembers) ? info.visibleMembers.slice() : null,
+    hiddenMembers: Array.isArray(info && info.hiddenMembers) ? info.hiddenMembers.slice() : [],
+    homeClan: (info && info.homeClan) || ""
+  };
   const before = JSON.stringify([rosterMeta.order, rosterMeta.hidden]);
   syncRosterMembers();
   renderRosterView();
@@ -1447,12 +1461,31 @@ window.__siteMemberRenamed = function (oldN, newN) {
   rosterMeta.hidden = (rosterMeta.hidden || []).map(n => n === oldN ? newN : n);
   saveState(); refreshAllViews();
 };
-/* メンバー削除：データは残し、サイト全体の一覧からは非表示にする */
+/* メンバー削除の確認画面用：そのメンバーの保存データの内訳 */
+window.__siteMemberDataSummary = function (name) {
+  const own = expRecords.filter(r => r && r.player === name);
+  return {
+    legacyRecords: records.filter(r => r && r.player === name).length,
+    expRecords: own.length,
+    expDates: new Set(own.map(r => r.date)).size,
+    equip: !!(expEquips && expEquips[name]),
+    profile: !!(rosterMeta.profiles && rosterMeta.profiles[name]),
+    aliases: nameAliases.filter(a => a && (a.from === name || a.to === name)).length
+  };
+};
+/* メンバー削除：サイトに保存されたそのメンバーのデータをすべて削除する */
 window.__siteMemberRemoved = function (name) {
   if (!name) return;
-  if (!Array.isArray(rosterMeta.hidden)) rosterMeta.hidden = [];
-  if (!rosterMeta.hidden.includes(name)) rosterMeta.hidden.push(name);
+  records = records.filter(r => !(r && r.player === name));
+  expRecords = expRecords.filter(r => !(r && r.player === name));
+  if (expEquips && expEquips[name]) delete expEquips[name];
+  if (rosterMeta.profiles && rosterMeta.profiles[name]) delete rosterMeta.profiles[name];
+  rosterMeta.order = (rosterMeta.order || []).filter(n => n !== name);
+  rosterMeta.hidden = (rosterMeta.hidden || []).filter(n => n !== name);
+  nameAliases = nameAliases.filter(a => !(a && (a.from === name || a.to === name)));
   miRosterInfo.members = (miRosterInfo.members || []).filter(n => n !== name);
+  miRosterInfo.visibleMembers = Array.isArray(miRosterInfo.visibleMembers) ? miRosterInfo.visibleMembers.filter(n => n !== name) : null;
+  miRosterInfo.hiddenMembers = (miRosterInfo.hiddenMembers || []).filter(n => n !== name);
   saveState(); refreshAllViews();
 };
 function refreshAllViews() {
@@ -2849,7 +2882,7 @@ async function commitExpOcr() {
           takenStr: String(r.takenStr || "0").trim(), takenVal: parseNum(r.takenStr),
           healStr: String(r.healStr || "0").trim(), healVal: parseNum(r.healStr)
         };
-        if (rosterMeta.hidden.includes(item.player)) {
+        if (rosterMeta.hidden.includes(item.player) && !(miRosterInfo.hiddenMembers || []).includes(item.player)) {
           rosterMeta.hidden = rosterMeta.hidden.filter(x => x !== item.player);
           if (!revived.includes(item.player)) revived.push(item.player);
         }
@@ -5515,6 +5548,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const base = explicit.length ? explicit : scopeAllKnown(scope);
     return base.filter(n=>isNameVisible(scope, n));
   }
+  // 順位・スコア登録の候補：表示/非表示（グラフ・表用）の影響は受けず、名簿の全員を候補にする
+  function getRegisterRoster(scope){
+    const explicit = settings[scopeRosterKey(scope)] || [];
+    return explicit.length ? explicit : scopeAllKnown(scope);
+  }
   // 改名前の名前（旧名）を、現在の名前に読み替える。
   // settings.nameHistory[scope][現在の名前] = [旧名, ...] に残っている旧名のみが対象。
   // 管理画面で「×」を押して外した旧名は読み替えされず、別の人（新規）として扱われる。
@@ -6144,10 +6182,18 @@ window.addEventListener("DOMContentLoaded", () => {
       app.innerHTML = `<div class="mi-empty" style="padding:60px 0;">⏳ Firestoreに接続中...</div>`;
       return;
     }
-    const rosterSig = JSON.stringify([settings.members||[], settings.homeClan||'']);
+    const rosterSig = JSON.stringify([settings.members||[], settings.homeClan||'', (settings.visibility && settings.visibility.internal) || null]);
     if(rosterSig !== lastRosterSig){
       lastRosterSig = rosterSig;
-      if(window.__siteApplyMiRoster) window.__siteApplyMiRoster({members:(settings.members||[]).slice(), homeClan:settings.homeClan||''});
+      if(window.__siteApplyMiRoster){
+        const allMembers = (settings.members||[]).slice();
+        window.__siteApplyMiRoster({
+          members: allMembers,
+          visibleMembers: allMembers.filter(n=>isNameVisible('internal', n)),
+          hiddenMembers: allMembers.filter(n=>!isNameVisible('internal', n)),
+          homeClan: settings.homeClan||''
+        });
+      }
     }
     captureManualDraft();
     // preserve horizontal scroll position of pill rows across full re-renders
@@ -6705,30 +6751,65 @@ window.addEventListener("DOMContentLoaded", () => {
 
   // ---------- admin tab ----------
   // ---------- 名簿タブ（管理者メニュー）に埋め込むクラン設定／メンバー管理／クラン管理 ----------
-  function renderClanSettingsPanel(){
-    return flatPanel('🛡 クラン設定', `
+  function renderOwnerNamePanel(){
+    const logged = state.personalLoggedIn;
+    const cur = settings.ownerMemberName || '';
+    const opts = scopeRoster('internal').slice();
+    if(cur && !opts.includes(cur)) opts.unshift(cur);
+    return flatPanel('🙋 自分の名前', `
         <div class="mi-field">
-          <label class="mi-label">自分のクラン内メンバー名（この名前の記録は個人記録にも自動で反映されます）${state.personalLoggedIn ? '' : ' 🔒'}</label>
-          <div class="mi-row2">
-            <input class="mi-input" id="mi-owner-name" placeholder="例：えいせい" value="${esc(settings.ownerMemberName||'')}" ${state.personalLoggedIn ? '' : 'disabled'}>
-            <button class="mi-btn" data-action="saveOwnerName" ${state.personalLoggedIn ? '' : 'disabled'}>保存</button>
+          <label class="mi-label">あなた自身のクラン内メンバー名${logged ? '' : ' 🔒'}</label>
+          <div class="mi-row2" style="grid-template-columns:1fr auto;">
+            <select class="mi-select" id="mi-owner-name" ${logged ? '' : 'disabled'}>
+              <option value="">未設定</option>
+              ${opts.map(n=>`<option value="${esc(n)}" ${n===cur?'selected':''}>${esc(n)}</option>`).join('')}
+            </select>
+            <button class="mi-btn" data-action="saveOwnerName" ${logged ? '' : 'disabled'}>保存</button>
           </div>
-          ${state.personalLoggedIn ? '' : '<div class="mi-note" style="margin-top:6px;">🔒 変更するには、魔物襲来タブ右上の鍵アイコン（個人ページ）からログインしてください。</div>'}
+          <div class="mi-note" style="margin-top:8px;">この名前の魔物襲来の記録（クラン内）は、個人ページの個人記録にも自動で反映されます。設定時には、すでに登録済みの過去の記録も（個人記録にまだない日付ぶんだけ）反映します。</div>
+          ${logged ? '' : `
+          <div class="mi-note" style="margin-top:8px;">🔒 名前を設定するには、個人ページにログインしている必要があります。</div>
+          <div style="margin-top:8px;"><button class="mi-btn mi-btn-gold mi-btn-sm" data-action="openPersonalLogin">個人ページへ移動してログイン</button></div>`}
         </div>
       `);
+  }
+  function renderVisibilityScopeNote(scope){
+    const box = (inner) => `<div class="mi-note" style="margin-top:0;margin-bottom:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel2);">${inner}</div>`;
+    if(scope==='internal'){
+      return box(`
+        <b>☑ 「表示」チェックの影響範囲</b><br>
+        <b>【反映される】</b><br>
+        ・魔物襲来（クラン内）の<b>グラフ</b>と<b>表</b>：チェックを外した人は除外されます<br>
+        ・<b>遠征</b>（分析・装備タブの集計とメンバー一覧）：チェックを外した人は「クラン外のメンバー」として非表示になります<br>
+        ・<b>名簿の閲覧モード</b>：チェックが入っている人だけ、この並び順で表示されます<br>
+        <b>【反映されない】</b><br>
+        ・魔物襲来の「ランキング」「未参加一覧」、順位・スコア登録の候補、データ管理、CSV、個人ページ<br>
+        ・遠征の生データ（戦績一覧）、OCR取り込み<br>
+        ※ チェックを外してもデータは消えません。データごと消したい場合は「削除」を使ってください。<br>
+        ※ 並び順（↑↓）は、名簿の閲覧モード・遠征のメンバー一覧・魔物襲来のグラフ候補に反映されます。`);
+    }
+    return box(`
+      <b>☑ 「表示」チェックの影響範囲</b><br>
+      <b>【反映される】</b> 魔物襲来（クロスサーバー）の<b>グラフ</b>と<b>表</b>：チェックを外したクランは除外されます<br>
+      <b>【反映されない】</b> 魔物襲来の「ランキング」「未参加一覧」、登録候補、データ管理、CSV／遠征・名簿の閲覧モード<br>
+      ※ チェックを外してもデータは消えません。データごと消したい場合は「削除」を使ってください。`);
   }
   function renderRosterPanel(scope){
     const lbl = scopeLabel(scope);
     const roster = scopeRoster(scope);
-    return flatPanel(`👥 ${lbl.panel}`, `
+    return flatPanel(`👥 ${lbl.panel}（${scope==='internal'?'クラン内':'クロスサーバー'}）`, `
         <div class="mi-field">
-          <div class="mi-row2">
+          <div class="mi-row2" style="grid-template-columns:1fr auto;">
             <input class="mi-input" id="mi-new-name-${scope}" placeholder="${lbl.add}">
             <button class="mi-btn" data-action="addName">追加</button>
           </div>
         </div>
         ${roster.length ? `
-        <div class="mi-note" style="margin-top:0;">チェックを外すとグラフ・表から非表示になります（ランキングには引き続き表示されます。並び順は↑↓で変更できます）。<br>改名した場合、旧名は「旧名」として各行の下に表示されます。旧名で貼り付け・CSV取り込みをしても、現在の名前で登録されます。紐づけたくない旧名は「×」で外せます。</div>
+        ${renderVisibilityScopeNote(scope)}
+        <div class="mi-note" style="margin-top:0;">
+          <b>改名</b>すると、旧名は新しい名前に紐づけられ、過去の記録も新しい名前に引き継がれます（旧名は各行の下に表示。旧名で貼り付け・CSV取り込み・遠征OCRをしても現在の名前で登録されます）。紐づけたくない旧名は「×」で外せます。<br>
+          <b>削除</b>すると、その${lbl.title}の保存データがすべて消えます（削除前に、どのデータが消えるか確認画面で表示します）。
+        </div>
         <div style="margin:8px 0 12px;">
           <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="selectAllVisible">全${lbl.title}を表示</button>
           <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="clearAllVisible" style="margin-left:8px;">全て非表示</button>
@@ -6743,7 +6824,7 @@ window.addEventListener("DOMContentLoaded", () => {
             <label class="mi-roster-check">
               <input type="checkbox" data-action="toggleVisible" data-val="${esc(m)}" ${visible?'checked':''}>
             </label>
-            <span class="mi-roster-name">${esc(m)}${isHome?'<span class="mi-home-tag">自クラン</span>':''}</span>
+            <span class="mi-roster-name">${esc(m)}${isHome?'<span class="mi-home-tag">自クラン</span>':''}${scope==='internal' && settings.ownerMemberName===m?'<span class="mi-home-tag">あなた</span>':''}</span>
             <div class="mi-roster-actions">
               <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="moveNameUp" data-val="${esc(m)}" ${i===0?'disabled':''}>↑</button>
               <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="moveNameDown" data-val="${esc(m)}" ${i===roster.length-1?'disabled':''}>↓</button>
@@ -6770,13 +6851,14 @@ window.addEventListener("DOMContentLoaded", () => {
       rosterHost.innerHTML = `<div class="mi-empty" style="padding:30px 0;">⏳ Firestoreに接続中...</div>`;
       return;
     }
+    const sub = state.rosterSub==='cross' ? 'cross' : 'internal';
     rosterHost.innerHTML = `
-      ${renderClanSettingsPanel()}
       <div class="mi-tabs">
-        <div class="mi-tab ${state.rosterSub==='internal'?'active':''}" data-action="rosterSub" data-val="internal">👥 メンバー管理</div>
-        <div class="mi-tab ${state.rosterSub==='cross'?'active':''}" data-action="rosterSub" data-val="cross">🌐 クラン管理</div>
+        <div class="mi-tab ${sub==='internal'?'active':''}" data-action="rosterSub" data-val="internal">🛡 クラン内</div>
+        <div class="mi-tab ${sub==='cross'?'active':''}" data-action="rosterSub" data-val="cross">🌐 クロスサーバー</div>
       </div>
-      <div data-scope-ctx="${state.rosterSub==='cross'?'cross':'internal'}">${renderRosterPanel(state.rosterSub==='cross'?'cross':'internal')}</div>
+      ${sub==='internal' ? renderOwnerNamePanel() : ''}
+      <div data-scope-ctx="${sub}">${renderRosterPanel(sub)}</div>
       ${toastMsg ? `<div class="mi-toast">✓ ${esc(toastMsg)}</div>` : ''}
     `;
   }
@@ -6796,7 +6878,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const sd = scopedState();
     const lbl = scopeLabel(scope);
     const roster = scopeRoster(scope);
-    const visibleRoster = getVisibleRoster(scope);
+    const registerRoster = getRegisterRoster(scope);
     const bulkDate = sd.bulkDate || yesterdayStr();
     const entries = getEntries(scope);
 
@@ -6885,7 +6967,7 @@ window.addEventListener("DOMContentLoaded", () => {
           <label class="mi-label">日付</label>
           ${renderSingleDatePicker(sd, bulkDate, 'bulkDate')}
         </div>
-        ${visibleRoster.length ? (scope==='internal' ? `
+        ${registerRoster.length ? (scope==='internal' ? `
           <div class="mi-note" style="margin-top:0;">通常は15位まででOKです。T（1000B）を超えた人が16位以降にいた場合のみ、下の「＋順位を追加」でその人数分だけ行を増やして記録してください。</div>
           <div data-manual-draft-date="${bulkDate}" data-manual-draft-scope="${scope}">
             ${(()=>{
@@ -6898,7 +6980,7 @@ window.addEventListener("DOMContentLoaded", () => {
               const rec = entries.find(e=>e.date===bulkDate && e.rank===rank);
               const selectedName = draft && draft.sel[rank]!==undefined ? draft.sel[rank] : (rec ? rec.name : '');
               const scoreValue = draft && draft.score[rank]!==undefined ? draft.score[rank] : (rec ? formatScoreForScope(rec.scoreNum, scope) : '');
-              const orderedRoster = orderRosterForRank(rank, visibleRoster, historyMap);
+              const orderedRoster = orderRosterForRank(rank, registerRoster, historyMap);
               return `<div class="mi-bulk-row" style="grid-template-columns:40px 1fr 90px;gap:6px;">
                 <div class="mi-bulk-name" style="text-align:center;">${rank}位</div>
                 <select class="mi-select" data-rank-select="${rank}">
@@ -6913,7 +6995,7 @@ window.addEventListener("DOMContentLoaded", () => {
           <div style="margin-top:12px;"><button class="mi-btn mi-btn-gold" data-action="bulkRegisterRanked">まとめて登録</button></div>
         ` : `
           <div>
-            ${visibleRoster.map((m)=>{
+            ${registerRoster.map((m)=>{
               const rec = entries.find(e=>e.date===bulkDate && e.name===m);
               return `<div class="mi-bulk-row">
                 <div class="mi-bulk-name">${esc(m)}</div>
@@ -7217,6 +7299,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const sd = scopedState();
 
     if(action==='setScope'){ state.scope = val; state.modal = null; render(); return; }
+    if(action==='openPersonalLogin'){ if(window.openMiPersonal) window.openMiPersonal(); return; }
     if(action==='rosterSub'){ state.rosterSub = val==='cross' ? 'cross' : 'internal'; render(); return; }
     if(action==='tab'){ state.tab = (val==='admin' && !state.personalLoggedIn) ? 'personal' : val; render(); return; }
     if(action==='rankDate'){ sd.rankDate = val; render(); return; }
@@ -7463,7 +7546,19 @@ window.addEventListener("DOMContentLoaded", () => {
       const name = input ? input.value.trim() : '';
       settings.ownerMemberName = name;
       await saveSettings();
-      showToast('保存しました');
+      // すでに登録済みの過去の記録のうち、個人記録にまだ無い日付ぶんを反映する（既存の個人記録は上書きしない）
+      let added = 0;
+      if(name){
+        if(!personalData.raids) personalData.raids = [];
+        memberEntries.filter(e=>e.name===name && e.scoreNum!=null).forEach(e=>{
+          if(!personalData.raids.some(r=>r.date===e.date)){
+            personalData.raids.push({id: uid(), date: e.date, totalRaw: e.scoreRaw, totalNum: e.scoreNum, raid1Raw:'', raid1Num:null});
+            added++;
+          }
+        });
+        if(added) await savePersonalData();
+      }
+      showToast(added ? `保存しました（過去の記録${added}件を個人記録に反映）` : '保存しました');
       return;
     }
 
@@ -7480,6 +7575,7 @@ window.addEventListener("DOMContentLoaded", () => {
         return;
       }
       settings[key].push(name);
+      if(settings.visibility && Array.isArray(settings.visibility[scope]) && !settings.visibility[scope].includes(name)) settings.visibility[scope].push(name);
       await saveSettings();
       showToast(`${scopeLabel(scope).title}を追加しました`);
       return;
@@ -7489,24 +7585,42 @@ window.addEventListener("DOMContentLoaded", () => {
       const lbl = scopeLabel(scope);
       const ownEntries = getEntries(scope).filter(e=>e.name===val);
       const dateList = [...new Set(ownEntries.map(e=>e.date))].sort();
-      let warning = `⚠ 「${val}」を${lbl.panel}から削除します。\n\nこの操作は取り消せません。以下の日付の記録データ（${dateList.length}件）もすべて完全に削除されます：\n\n`;
-      warning += dateList.length ? dateList.map(d=>fmtDateJP(d)).join('\n') : '（記録データはありません）';
-      warning += '\n\n本当によろしいですか？';
+      const sum = (scope==='internal' && window.__siteMemberDataSummary) ? window.__siteMemberDataSummary(val) : null;
+      const isOwner = scope==='internal' && settings.ownerMemberName===val;
+      const dateText = dateList.length>30
+        ? dateList.slice(0,30).map(d=>fmtDateJP(d)).join('、') + `…ほか${dateList.length-30}日分`
+        : dateList.map(d=>fmtDateJP(d)).join('、');
+      const items = [];
+      items.push(`■ 魔物襲来（${scope==='internal'?'クラン内':'クロスサーバー'}）の順位・スコア記録：${dateList.length}日分` + (dateList.length ? `\n　${dateText}` : ''));
+      if(sum){
+        items.push(`■ 遠征の戦績：${sum.expRecords}件（${sum.expDates}日分）`);
+        items.push(`■ 遠征の個人装備データ：${sum.equip ? 'あり' : 'なし'}`);
+        items.push(`■ 名簿のプロフィール（役職・メモ）：${sum.profile ? 'あり' : 'なし'}`);
+        items.push(`■ 魔物襲来の旧記録（データ管理）：${sum.legacyRecords}件`);
+        items.push(`■ 名寄せ辞書の登録：${sum.aliases}件`);
+      }
+      items.push(`■ 旧名の紐づけ・表示／非表示の設定・並び順${scope==='cross' && settings.homeClan===val ? '・自クランの設定' : ''}`);
+      let warning = `⚠ 「${val}」を${lbl.panel}から削除します。\n\nこの操作は取り消せません。保存されている以下のデータがすべて完全に削除されます：\n\n${items.join('\n')}\n\n`;
+      if(isOwner) warning += `※ あなたの名前として設定されているため、「自分の名前」の設定も解除されます（個人ページの個人記録は削除されません）。\n\n`;
+      else if(scope==='internal') warning += `※ 個人ページの個人記録は削除されません。\n\n`;
+      warning += '本当によろしいですか？';
       if(confirm(warning)){
         settings[key] = (settings[key]||[]).filter(m=>m!==val);
         if(settings.nameHistory && settings.nameHistory[scope]) delete settings.nameHistory[scope][val];
+        if(settings.visibility && Array.isArray(settings.visibility[scope])) settings.visibility[scope] = settings.visibility[scope].filter(n=>n!==val);
         if(scope==='cross' && settings.homeClan===val) settings.homeClan = '';
+        if(isOwner) settings.ownerMemberName = '';
         await saveSettings();
         setEntries(scope, getEntries(scope).filter(e=>e.name!==val));
         await persistEntries(scope);
         if(scope==='internal' && window.__siteMemberRemoved) window.__siteMemberRemoved(val);
-        showToast(`「${val}」と記録データ${dateList.length}件を削除しました`);
+        showToast(`「${val}」と保存データをすべて削除しました`);
       }
       return;
     }
     if(action==='renameName'){
       const oldName = val;
-      const input = prompt(`「${oldName}」の新しい名前を入力してください`, oldName);
+      const input = prompt(`「${oldName}」の新しい名前を入力してください\n（旧名「${oldName}」は新しい名前に紐づけられ、過去の記録も引き継がれます）`, oldName);
       const newName = (input || '').trim();
       if(!newName || newName===oldName){ return; }
       const key = scopeRosterKey(scope);
@@ -7549,6 +7663,7 @@ window.addEventListener("DOMContentLoaded", () => {
       const priorHistory = (settings.nameHistory[scope][oldName] || []).filter(n=>n!==newName);
       settings.nameHistory[scope][newName] = [...new Set([...priorHistory, oldName])];
       if(settings.nameHistory[scope][oldName]) delete settings.nameHistory[scope][oldName];
+      if(scope==='internal' && settings.ownerMemberName===oldName) settings.ownerMemberName = newName;
       await saveSettings();
 
       if(scope==='internal' && window.__siteMemberRenamed) window.__siteMemberRenamed(oldName, newName);
