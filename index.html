@@ -860,6 +860,7 @@ let miRosterInfo = { members: [], visibleMembers: null, hiddenMembers: [], homeC
 let isPersonalAuthenticated = sessionStorage.getItem("nekopirate_personal_auth") === "true" && isAdminAuthenticated;
 if (!isPersonalAuthenticated) sessionStorage.removeItem("nekopirate_personal_auth");
 window.__siteIsPersonal = () => isPersonalAuthenticated;
+window.__siteIsAdmin = () => !!isAdminAuthenticated;
 window.__sitePersonalLogin = async function (pw) {
   let h = "";
   try { h = await sha256Hex(pw); } catch (e) {}
