@@ -2,8 +2,7 @@
 <html lang="ja">
 <head>
 <script>
-/* ねこ海賊団 ローカルAPI：データはこのブラウザ内に保存されます（OCR/AI分析はGemini APIキーで直接実行） */
-var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5-flash-lite"];
+/* ねこ海賊団 ローカルAPI：データ（Wiki・スキルTier表など）はこのブラウザ内に保存されます */
 (function(){
   const KEY = "nekopirate_local_server_v1", HASH = "cd71a68c38874d3d5f3d3676828a3da012a4f787f0b31dc6afb8ae7421b9ac04", HASH2 = "1a2c05e8033bfd5faa2d8502f8bd6e94ccafe25514cbab94598d8d3e2a3bd205";
   const pad = n => String(n).padStart(2,"0");
@@ -32,39 +31,6 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
       return Promise.resolve(js({ role:"member", payload: load() }));
     }
     if (u === "/api/verify") return ok(body.password).then(g => g ? js({ok:true}) : js({ok:false},401));
-    const gkey = () => { try { return (localStorage.getItem("nekopirate_gemini_key")||"").trim(); } catch(e){ return ""; } };
-    const gem = async (parts, model, asJson) => {
-      const key = gkey();
-      if (!key) throw new Error("Gemini APIキーが未設定です。アップロード画面の「OCR接続先」でAPIキーを入力してください");
-      const models = model && model !== "auto" ? [model] : GEMINI_AUTO_MODELS;
-      let last = "";
-      for (const m of models) {
-        const r = await orig("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent?key="+encodeURIComponent(key), { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ contents:[{ parts }], generationConfig: asJson ? { responseMimeType:"application/json", temperature:0 } : { temperature:0.4 } }) });
-        const j = await r.json().catch(()=>({}));
-        if (!r.ok) { last = (j.error && j.error.message) || ("HTTP "+r.status); if (r.status === 429 || r.status >= 500 || r.status === 404 || /no longer available|not found|not supported/i.test(last)) continue; throw new Error(last); }
-        return { text: ((j.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||"").join(""), model:m };
-      }
-      throw new Error(last || "Gemini APIに接続できません");
-    };
-    const pj = t => JSON.parse(String(t).replace(/```json|```/g,"").trim());
-    const imgParts = imgs => (imgs||[]).map(i => { if (typeof i === "string") { const m = i.match(/^data:([^;]+);base64,(.*)$/); return { inline_data:{ mime_type:m?m[1]:"image/jpeg", data:m?m[2]:i } }; } return { inline_data:{ mime_type:i.mimeType||"image/jpeg", data:i.data } }; });
-    const guard = fn => ok(body.password).then(g => g ? fn().catch(e => js({ error:e.message||"エラー" }, 500)) : js({ error:"パスワードが違います" }, 403));
-    if (u === "/api/ocr") return guard(async () => {
-      const r = await gem([{ text:body.prompt||"" }, ...imgParts(body.images)], body.modelMode, true);
-      let a = pj(r.text); if (!Array.isArray(a)) a = a.results || a.players || [];
-      return js({ results:a, model:r.model });
-    });
-    if (u === "/api/ocr-expedition") return guard(async () => {
-      const prompt = 'アーチャー伝説2のクラン遠征(PvP)の戦績画面のスクショです。画像1枚につき1シートとして、次のJSONのみ返してください。{"sheets":[{"side":"own"または"enemy"(不明ならown),"opponent":"相手クラン名(不明なら空)","lane":"左"|"中"|"右"(不明なら空),"result":"win"|"lose"(不明なら空),"entries":[{"player":"名前","damageStr":"93.12T","damagePct":数値(%),"survivalSec":秒数,"survivalPct":数値(%),"takenStr":"被ダメージ","healStr":"回復量"}]}]} 画面に表示されている全員分を含め、読み取れない値は0にしてください。';
-      const r = await gem([{ text:prompt }, ...imgParts(body.images)], body.preferredModel, true);
-      let d = pj(r.text); if (Array.isArray(d)) d = { sheets:d };
-      d.model = r.model; return js(d);
-    });
-    if (u === "/api/ai-expedition") return guard(async () => {
-      const prompt = "あなたはクラン遠征(PvP)の配置アドバイザーです。次のメンバー成績データ("+(body.periodLabel||"")+")をもとに、1軍・2軍・3軍への配置提案、昇格・入替候補、装備面の改善点を日本語で簡潔にまとめてください。\n"+JSON.stringify(body.members||[]);
-      const r = await gem([{ text:prompt }], "auto", false);
-      return js({ report:r.text });
-    });
     if (u === "/api/upload-wiki-image") return ok(body.password).then(g => g ? js({ url: body.dataUrl }) : js({ error:"パスワードが違います" }, 403));
     if (u === "/api/tier-submissions") {
       let list = []; try { list = JSON.parse(localStorage.getItem("nekopirate_tier_submissions")||"[]"); } catch(e){}
@@ -749,9 +715,6 @@ const CLAN_CONFIG = {
   defaultBossByDay: { "月":"月曜ボス","火":"火曜ボス","水":"水曜ボス","木":"木曜ボス","金":"金曜ボス","土":"土曜ボス","日":"日曜ボス" },
   dataEndpoint: "/api/data",
   authEndpoint: "/api/verify",
-  ocrEndpoint: "/api/ocr",
-  expOcrEndpoint: "/api/ocr-expedition",
-  expAiEndpoint: "/api/ai-expedition",
   wikiImageEndpoint: "/api/upload-wiki-image",
   tierSubmissionsEndpoint: "/api/tier-submissions"
 };
@@ -5167,7 +5130,7 @@ window.addEventListener("DOMContentLoaded", () => {
         ${roster.length ? `
         ${renderVisibilityScopeNote(scope)}
         <div class="mi-note" style="margin-top:0;">
-          <b>改名</b>すると、旧名は新しい名前に紐づけられ、過去の記録も新しい名前に引き継がれます（旧名は各行の下に表示。旧名で貼り付け・CSV取り込み・遠征OCRをしても現在の名前で登録されます）。紐づけたくない旧名は「×」で外せます。<br>
+          <b>改名</b>すると、旧名は新しい名前に紐づけられ、過去の記録も新しい名前に引き継がれます（旧名は各行の下に表示。旧名で貼り付け・CSV取り込みをしても現在の名前で登録されます）。紐づけたくない旧名は「×」で外せます。<br>
           <b>削除</b>すると、その${lbl.title}の保存データがすべて消えます（削除前に、どのデータが消えるか確認画面で表示します）。
         </div>
         <div style="margin:8px 0 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
