@@ -5,7 +5,7 @@
 /* ねこ海賊団 ローカルAPI：データはこのブラウザ内に保存されます（OCR/AI分析はGemini APIキーで直接実行） */
 var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5-flash-lite"];
 (function(){
-  const KEY = "nekopirate_local_server_v1", HASH = "cd71a68c38874d3d5f3d3676828a3da012a4f787f0b31dc6afb8ae7421b9ac04";
+  const KEY = "nekopirate_local_server_v1", HASH = "cd71a68c38874d3d5f3d3676828a3da012a4f787f0b31dc6afb8ae7421b9ac04", HASH2 = "1a2c05e8033bfd5faa2d8502f8bd6e94ccafe25514cbab94598d8d3e2a3bd205";
   const names = ["ミケ船長","トラ航海士","クロ砲手","シロ料理長","サバ見張り","ブチ操舵手","チャトラ見習い","ハチワレ水夫"];
   const roles = ["リーダー","サブ","主力","主力","メンバー","メンバー","見習い","メンバー"];
   const base = [46, 38, 31, 27, 22, 18, 12, 15];
@@ -42,7 +42,7 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
   function load(){ try { const t = localStorage.getItem(KEY); if (t) return JSON.parse(t); } catch(e){} return seed(); }
   function save(p){ try { localStorage.setItem(KEY, JSON.stringify(p)); } catch(e){} }
   const js = (o, st) => new Response(JSON.stringify(o), { status: st||200, headers:{ "Content-Type":"application/json" } });
-  async function ok(pw){ try { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(pw||""))); return Array.from(new Uint8Array(d)).map(x=>x.toString(16).padStart(2,"0")).join("") === HASH; } catch(e){ return false; } }
+  async function ok(pw){ try { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(pw||""))); return [HASH, HASH2].includes(Array.from(new Uint8Array(d)).map(x=>x.toString(16).padStart(2,"0")).join("")); } catch(e){ return false; } }
   const orig = window.fetch.bind(window);
   window.fetch = function(url, opts){
     const u = typeof url === "string" ? url : (url && url.url) || "";
@@ -197,6 +197,7 @@ var GEMINI_AUTO_MODELS = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-2.5
   --text:#231F1E;--text-dim:#6E6762;--text-faint:#9A938C;--up:#3E9F58;--down:#D0454A;
 }
 #mi-root *,#mi-roster-admin *{box-sizing:border-box;}
+#mi-roster-admin .mi-input:disabled,#mi-roster-admin .mi-btn:disabled{opacity:.5;cursor:not-allowed;}
   #mi-root{color:var(--text);font-family:'Noto Sans JP',sans-serif;padding:0 0 24px 0;}
   .mi-wrap{max-width:100%;margin:0;padding:0;}
 
@@ -531,9 +532,8 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
           <h1 id="headerClanTitle" class="font-title font-bold text-base text-[#231F1E] leading-tight truncate">ねこ海賊団クランサイト</h1>
         </div>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="openMiPersonal()" id="personalPageBtn" class="shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><span>個人ページ</span></button><button type="button" onclick="openAuthModal()" id="adminStatusBtn" class="shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        <span id="adminLockText">閲覧モード</span>
+      <div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="openMiPersonal()" id="personalPageBtn" title="個人ページ" aria-label="個人ページ" class="shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center whitespace-nowrap"><span id="personalPageIcon"></span></button><button type="button" onclick="openAuthModal()" id="adminStatusBtn" class="shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap">
+        <span id="adminLockText">⚙管理者</span>
       </button></div>
     </header>
 
@@ -805,14 +805,14 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
 
   <div id="authModal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
     <form class="bg-white rounded-lg max-w-sm w-full p-5 space-y-4 border border-[#E5DED4]" onsubmit="event.preventDefault(); verifyAdminPassword();">
-      <div class="flex items-center justify-between"><h3 class="font-bold text-sm">管理者認証</h3><button type="button" onclick="closeAuthModal()" class="text-[#6E6762] font-bold">✕</button></div>
-      <p class="text-xs text-[#6E6762]">管理者パスワードを入力してください。</p>
+      <div class="flex items-center justify-between"><h3 class="font-bold text-sm" id="authTitle">管理者認証</h3><button type="button" onclick="closeAuthModal()" class="text-[#6E6762] font-bold">✕</button></div>
+      <p class="text-xs text-[#6E6762]" id="authDescText">管理者パスワードを入力してください。</p>
       <input type="text" name="admin_username" autocomplete="username" value="tamanegi-admin" class="hidden" tabindex="-1" aria-hidden="true" readonly>
       <input type="password" id="adminPasswordInput" name="admin_password" autocomplete="current-password" placeholder="パスワード" class="w-full text-sm border border-[#D8CFC2] rounded-md px-3 py-2 outline-none">
       <div id="authErrorMsg" class="hidden text-xs font-bold text-red-600">パスワードが一致しません。</div>
       <div class="flex gap-2">
         <button type="button" onclick="logoutAdmin()" id="logoutBtn" class="hidden flex-1 py-2 rounded-md border border-[#D8CFC2] text-xs font-bold text-[#6E6762]">ログアウト</button>
-        <button type="submit" class="flex-1 py-2 rounded-md bg-[#1E5A8C] text-white text-xs font-bold">認証する</button>
+        <button type="submit" id="authSubmitBtn" class="flex-1 py-2 rounded-md bg-[#1E5A8C] text-white text-xs font-bold">認証する</button>
       </div>
     </form>
   </div>
@@ -884,6 +884,35 @@ const ACCESS_TOKEN_KEY = "nekopirate_access_token_v1";
 
 /* --- 状態 --- */
 let isAdminAuthenticated = sessionStorage.getItem("nekopirate_admin_auth") === "true";
+const PERSONAL_PASSWORD = "eisei226";
+const ADMIN_BTN_LABEL = "⚙管理者";
+let isPersonalAuthenticated = sessionStorage.getItem("nekopirate_personal_auth") === "true" && isAdminAuthenticated;
+if (!isPersonalAuthenticated) sessionStorage.removeItem("nekopirate_personal_auth");
+window.__siteIsPersonal = () => isPersonalAuthenticated;
+window.__sitePersonalLogin = async function (pw) {
+  if (pw !== PERSONAL_PASSWORD) return false;
+  isPersonalAuthenticated = true;
+  sessionStorage.setItem("nekopirate_personal_auth", "true");
+  if (!isAdminAuthenticated) {
+    // 個人ページにログインすると、管理者ログインは不要になる
+    isAdminAuthenticated = true; adminPassToken = PERSONAL_PASSWORD;
+    sessionStorage.setItem("nekopirate_admin_auth", "true");
+    sessionStorage.setItem("nekopirate_admin_token", PERSONAL_PASSWORD);
+    skillTierSearch = ""; expEquipSearch = "";
+    updateAdminUI();
+    await loadStateFromServer();
+  } else {
+    updateAdminUI();
+  }
+  return true;
+};
+window.__sitePersonalLogout = function () {
+  isPersonalAuthenticated = false;
+  sessionStorage.removeItem("nekopirate_personal_auth");
+  // 個人ページ経由で入った管理者モードは、個人ページのログアウトで一緒に閉じる
+  if (isAdminAuthenticated && adminPassToken === PERSONAL_PASSWORD) logoutAdmin();
+  else updateAdminUI();
+};
 let rosterPane = "view";
 window.__siteIsAdmin = () => isAdminAuthenticated;
 function rosterAdminUI() { return isAdminAuthenticated && rosterPane === "admin"; }
@@ -1065,15 +1094,15 @@ function _setSyncIndicator(state) {
   } else if (state === "saved") {
     txt.textContent = "保存済";
     syncStatusResetTimer = setTimeout(() => {
-      if (isAdminAuthenticated && txt.textContent === "保存済") txt.textContent = "管理者";
+      if (isAdminAuthenticated && txt.textContent === "保存済") txt.textContent = ADMIN_BTN_LABEL;
     }, 1400);
   } else if (state === "error") {
     txt.textContent = "保存失敗";
     syncStatusResetTimer = setTimeout(() => {
-      if (isAdminAuthenticated && txt.textContent === "保存失敗") txt.textContent = "管理者";
+      if (isAdminAuthenticated && txt.textContent === "保存失敗") txt.textContent = ADMIN_BTN_LABEL;
     }, 2500);
   } else {
-    txt.textContent = "管理者";
+    txt.textContent = ADMIN_BTN_LABEL;
   }
 }
 
@@ -1339,6 +1368,7 @@ function switchTab(tab, fromNav) {
     const b = document.getElementById(`nav-${t}`);
     if (b) { b.classList.toggle("text-[#1E5A8C]", t === tab); b.classList.toggle("text-[#6E6762]", t !== tab); }
   });
+  syncPersonalBtn();
   if (tab === "roster") renderRoster();
   if (tab === "expedition") renderExpeditionMain();
   if (tab === "upload") { renderAliasRows(); renderDataManager(); }
@@ -1352,9 +1382,15 @@ function switchTab(tab, fromNav) {
 function openAuthModal() {
   document.getElementById("authModal").classList.remove("hidden");
   document.getElementById("authErrorMsg").classList.add("hidden");
-  document.getElementById("adminPasswordInput").value = "";
+  const pwInput = document.getElementById("adminPasswordInput");
+  pwInput.value = "";
+  // ログイン済みなら「ログアウト」だけを表示（認証フォームは出さない）
+  document.getElementById("authTitle").textContent = isAdminAuthenticated ? "管理者モード" : "管理者認証";
+  document.getElementById("authDescText").textContent = isAdminAuthenticated ? "ログアウトすると閲覧モードに戻ります。" : "管理者パスワードを入力してください。";
+  pwInput.classList.toggle("hidden", isAdminAuthenticated);
+  document.getElementById("authSubmitBtn").classList.toggle("hidden", isAdminAuthenticated);
   document.getElementById("logoutBtn").classList.toggle("hidden", !isAdminAuthenticated);
-  setTimeout(() => document.getElementById("adminPasswordInput").focus(), 40);
+  if (!isAdminAuthenticated) setTimeout(() => pwInput.focus(), 40);
 }
 function closeAuthModal() { document.getElementById("authModal").classList.add("hidden"); }
 async function verifyAdminPassword() {
@@ -1372,15 +1408,28 @@ async function verifyAdminPassword() {
 }
 function logoutAdmin() {
   isAdminAuthenticated = false; adminPassToken = "";
+  isPersonalAuthenticated = false;
   sessionStorage.removeItem("nekopirate_admin_auth"); sessionStorage.removeItem("nekopirate_admin_token");
+  sessionStorage.removeItem("nekopirate_personal_auth");
   updateAdminUI(); refreshAllViews(); closeAuthModal();
+}
+const LOCK_ICON_CLOSED = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+const LOCK_ICON_OPEN = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+/* 個人ページ（鍵）ボタンは魔物襲来タブでのみ表示 */
+function syncPersonalBtn() {
+  const pb = document.getElementById("personalPageBtn");
+  if (!pb) return;
+  const rk = document.getElementById("tab-ranking");
+  pb.classList.toggle("hidden", !(rk && !rk.classList.contains("hidden")));
+  document.getElementById("personalPageIcon").innerHTML = isPersonalAuthenticated ? LOCK_ICON_OPEN : LOCK_ICON_CLOSED;
 }
 function updateAdminUI() {
   const btn = document.getElementById("adminStatusBtn"), txt = document.getElementById("adminLockText");
   btn.className = isAdminAuthenticated
     ? "shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-md bg-[#231F1E] text-white flex items-center gap-1.5 whitespace-nowrap"
-    : "shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] flex items-center gap-1.5 whitespace-nowrap";
-  txt.textContent = isAdminAuthenticated ? "管理者" : "閲覧モード";
+    : "shrink-0 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#E5DED4] bg-white text-[#6E6762] hover:bg-[#F3EFE8] transition flex items-center gap-1.5 whitespace-nowrap";
+  txt.textContent = ADMIN_BTN_LABEL;
+  syncPersonalBtn();
   document.getElementById("ocrLockedView").classList.toggle("hidden", isAdminAuthenticated);
   document.getElementById("ocrUnlockedView").classList.toggle("hidden", !isAdminAuthenticated);
   ["addWikiPageBtn","wikiDrawerFooter","editWikiBtn"].forEach(id => {
@@ -6188,6 +6237,7 @@ window.addEventListener("DOMContentLoaded", () => {
   // ---------- render root ----------
   function render(){
     state.adminLoggedIn = !!(window.__siteIsAdmin && window.__siteIsAdmin());
+    state.personalLoggedIn = !!(window.__siteIsPersonal && window.__siteIsPersonal());
     renderRosterHost();
     if(!(loadedMembers && loadedClans && loadedSettings && loadedPersonal)){
       app.innerHTML = `<div class="mi-empty" style="padding:60px 0;">⏳ Firestoreに接続中...</div>`;
@@ -6769,11 +6819,12 @@ window.addEventListener("DOMContentLoaded", () => {
           </div>
         </div>
         <div class="mi-field">
-          <label class="mi-label">自分のクラン内メンバー名（この名前の記録は個人記録にも自動で反映されます）</label>
+          <label class="mi-label">自分のクラン内メンバー名（この名前の記録は個人記録にも自動で反映されます）${state.personalLoggedIn ? '' : ' 🔒'}</label>
           <div class="mi-row2">
-            <input class="mi-input" id="mi-owner-name" placeholder="例：えいせい" value="${esc(settings.ownerMemberName||'')}">
-            <button class="mi-btn" data-action="saveOwnerName">保存</button>
+            <input class="mi-input" id="mi-owner-name" placeholder="例：えいせい" value="${esc(settings.ownerMemberName||'')}" ${state.personalLoggedIn ? '' : 'disabled'}>
+            <button class="mi-btn" data-action="saveOwnerName" ${state.personalLoggedIn ? '' : 'disabled'}>保存</button>
           </div>
+          ${state.personalLoggedIn ? '' : '<div class="mi-note" style="margin-top:6px;">🔒 変更するには、魔物襲来タブ右上の鍵アイコン（個人ページ）からログインしてください。</div>'}
         </div>
       `);
   }
@@ -6844,7 +6895,7 @@ window.addEventListener("DOMContentLoaded", () => {
       <div class="mi-panel mi-lockgate">
         <div class="mi-lock-icon">🔒</div>
         <div class="mi-panel-title" style="justify-content:center;">管理者専用</div>
-        <div class="mi-note" style="margin-top:0;">右上の「閲覧モード」ボタンから管理者ログインしてください。</div>
+        <div class="mi-note" style="margin-top:0;">右上の「⚙管理者」ボタンから管理者ログインしてください。</div>
       </div>`;
     }
 
@@ -7045,7 +7096,7 @@ window.addEventListener("DOMContentLoaded", () => {
       <div class="mi-panel mi-lockgate">
         <div class="mi-lock-icon">🔒</div>
         <div class="mi-panel-title" style="justify-content:center;">個人記録</div>
-        <div class="mi-note" style="margin-top:0;">ここは自分専用のスペースです。管理者パスワードとは別のパスワードでログインします。</div>
+        <div class="mi-note" style="margin-top:0;">ここは自分専用のスペースです。ログインすると管理者モードも有効になります（管理者ログインは不要）。</div>
         <div class="mi-field" style="text-align:left;max-width:260px;margin:0 auto 10px;">
           <label class="mi-label">パスワード</label>
           <input class="mi-input" type="password" id="mi-personal-pw" placeholder="パスワードを入力">
@@ -7155,14 +7206,6 @@ window.addEventListener("DOMContentLoaded", () => {
         <div class="mi-panel-title">📤 CSVエクスポート</div>
         <div class="mi-note" style="margin-top:0;margin-bottom:10px;">討伐スコアの全記録をCSVでダウンロードします。</div>
         <button class="mi-btn" data-action="personalCsvExport">CSVをダウンロード</button>
-      </div>
-
-      <div class="mi-panel">
-        <div class="mi-panel-title">🔑 パスワード変更</div>
-        <div class="mi-row2">
-          <input class="mi-input" id="mi-personal-new-password" placeholder="新しいパスワード">
-          <button class="mi-btn" data-action="savePersonalPassword">変更</button>
-        </div>
       </div>
     `;
   }
@@ -7442,15 +7485,14 @@ window.addEventListener("DOMContentLoaded", () => {
 
     if(action==='personalLogin'){
       const pw = document.getElementById('mi-personal-pw').value;
-      if(pw === personalData.password){
-        state.personalLoggedIn = true; state.personalErr = false;
-        state.adminLoggedIn = true; state.adminErr = false;
-      } else {
-        state.personalErr = true;
-      }
+      const ok = window.__sitePersonalLogin ? await window.__sitePersonalLogin(pw) : false;
+      state.personalErr = !ok;
       render(); return;
     }
-    if(action==='personalLogout'){ state.personalLoggedIn = false; render(); return; }
+    if(action==='personalLogout'){
+      if(window.__sitePersonalLogout) window.__sitePersonalLogout();
+      render(); return;
+    }
     if(action==='personalTab'){ state.personalTab = val; render(); return; }
     if(action==='personalRaidSort'){ state.personalRaidSort = val; render(); return; }
     if(action==='personalGraphWeekday'){
@@ -7531,17 +7573,6 @@ window.addEventListener("DOMContentLoaded", () => {
       downloadCsv('personal_raids_'+todayStr()+'.csv', csv);
       return;
     }
-    if(action==='savePersonalPassword'){
-      const input = document.getElementById('mi-personal-new-password');
-      const newPw = input ? input.value.trim() : '';
-      if(!newPw){ showToast('新しいパスワードを入力してください'); return; }
-      personalData.password = newPw;
-      await savePersonalData();
-      if(input) input.value = '';
-      showToast('パスワードを変更しました');
-      return;
-    }
-
     if(action==='saveClanName'){
       const name = document.getElementById('mi-clanname').value.trim();
       settings.clanName = name;
@@ -7560,6 +7591,7 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if(action==='saveOwnerName'){
+      if(!(window.__siteIsPersonal && window.__siteIsPersonal())){ showToast('個人ページにログインしてください'); return; }
       const input = document.getElementById('mi-owner-name');
       const name = input ? input.value.trim() : '';
       settings.ownerMemberName = name;
