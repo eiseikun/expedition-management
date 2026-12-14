@@ -1470,16 +1470,29 @@ function ensureSkillTiers() {
     "単体ボスへの総ダメージを伸ばすための魔物襲来向けTier表。",
     "短期決戦や対人・封印戦向けのスキル優先度。"
   ]);
+  const _allSkillIds = SKILL_CATALOG.map(s => s.id);
   if (!Array.isArray(skillTiers.presets)) {
-    const allIds = SKILL_CATALOG.map(s => s.id);
     skillTiers.presets = [
-      { id: "raid", name: "基本",     skillIds: allIds.slice() },
-      { id: "boss", name: "魔物襲来", skillIds: allIds.slice() },
-      { id: "pvp",  name: "対人",     skillIds: allIds.slice() }
+      { id: "boss",     name: "魔物襲来", skillIds: _allSkillIds.slice() },
+      { id: "conquest", name: "攻略",     skillIds: _allSkillIds.slice() }
     ];
+  } else {
+    // 旧初期モード（基本／魔物襲来／対人）を「魔物襲来」「攻略」へ移行
+    const ps = skillTiers.presets;
+    const oldDefault = ps.length === 3 && ["raid", "boss", "pvp"].every(id => ps.some(p => p.id === id))
+      && ps.find(p => p.id === "raid").name === "基本" && ps.find(p => p.id === "pvp").name === "対人";
+    if (oldDefault) {
+      const union = new Set([...(ps.find(p => p.id === "raid").skillIds || []), ...(ps.find(p => p.id === "pvp").skillIds || [])]);
+      const boss = ps.find(p => p.id === "boss");
+      skillTiers.presets = [
+        { id: "boss", name: "魔物襲来", skillIds: (boss.skillIds || _allSkillIds).slice() },
+        { id: "conquest", name: "攻略", skillIds: _allSkillIds.filter(id => union.has(id)) }
+      ];
+    }
   }
   skillTiers.boards.forEach(b => {
     if (b.modeId === undefined && skillTiers.presets.some(p => p.id === b.id)) b.modeId = b.id;
+    if ((b.modeId === "raid" || b.modeId === "pvp" || b.id === "raid" || b.id === "pvp") && !skillTiers.presets.some(p => p.id === b.modeId) && skillTiers.presets.some(p => p.id === "conquest")) b.modeId = "conquest";
     if (legacyTitles[b.title]) b.title = legacyTitles[b.title];
     if (legacyDescs.has(b.desc)) b.desc = "";
     _normalizeBoard(b);
@@ -1798,11 +1811,16 @@ function openSkillPresetAdminModal() {
   if (!isAdminAuthenticated) return;
   ensureSkillTiers();
   _pw = getSkillPresets().map(p => ({ id: p.id, name: p.name, ids: new Set(p.skillIds || []) }));
-  _pwId = _pw[0] ? _pw[0].id : "";
+  _pwId = _pw[0] ? _pw[0].id : PW_ALL_ID;
   _pwSearch = ""; _pwRarity = "ALL";
   _renderPresetAdminModal();
 }
-function _pwCur() { return _pw ? _pw.find(p => p.id === _pwId) : null; }
+const PW_ALL_ID = "__all";
+function _pwCur() {
+  if (!_pw) return null;
+  if (_pwId === PW_ALL_ID) return { id: PW_ALL_ID, name: "全スキル", ids: new Set(SKILL_CATALOG.map(s => s.id)), readonly: true };
+  return _pw.find(p => p.id === _pwId) || null;
+}
 function _pwVisible() {
   const q = _pwSearch.trim().toLowerCase();
   return SKILL_CATALOG.filter(s => {
@@ -1824,13 +1842,14 @@ function _renderPresetAdminModal() {
         <button type="button" onclick="closeSkillPresetAdminModal()" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-3 space-y-2 text-xs border-b border-[#F0EAE0] shrink-0">
-        <p class="text-[11px] text-[#6E6762] leading-relaxed">モード（基本・魔物襲来・対人など）の追加・名前変更・削除と、モードごとに「出てくる可能性があるスキル」の設定ができます。各モードの中に「〇〇用」のTier表を作れます。</p>
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">モード（魔物襲来・攻略など）の追加・名前変更・削除と、モードごとに「出てくる可能性があるスキル」の設定ができます。「全スキル」は全モードの母数で、ここから必要なスキルだけを各モードに残します（モードではないので、表の作成先には出ません）。</p>
         <div class="flex items-center gap-1.5">
           <select onchange="_pwId=this.value;_renderPresetAdminModal()" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
+            <option value="${PW_ALL_ID}"${_pwId === PW_ALL_ID ? " selected" : ""}>📚 全スキル（母数・編集不可）</option>
             ${_pw.map(p => `<option value="${esc(p.id)}"${p.id === _pwId ? " selected" : ""}>${esc(p.name)}</option>`).join("")}
           </select>
           <button type="button" onclick="presetAdminAdd()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">＋追加</button>
-          ${cur ? `<button type="button" onclick="presetAdminRename()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">名前変更</button>
+          ${(cur && !cur.readonly) ? `<button type="button" onclick="presetAdminRename()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">名前変更</button>
           <button type="button" onclick="presetAdminDelete()" class="shrink-0 px-2 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-600 text-[11px] font-bold">削除</button>` : ""}
         </div>
         ${cur ? `
@@ -1842,7 +1861,7 @@ function _renderPresetAdminModal() {
         </div>
         <div class="flex items-center justify-between">
           <span id="pwCount" class="text-[11px] font-bold text-[#231F1E]"></span>
-          <span class="flex gap-1.5">
+          <span class="flex gap-1.5 ${cur.readonly ? "hidden" : ""}">
             <button type="button" onclick="presetAdminBulk(true)" class="px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">表示中を全選択</button>
             <button type="button" onclick="presetAdminBulk(false)" class="px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">表示中を全解除</button>
           </span>
@@ -1865,7 +1884,7 @@ function _renderPresetList() {
     const rs = SKILL_RARITY_STYLE[s.rarity] || { color: "#6E6762", bg: "#F3F6F9", border: "#E5DED4" };
     const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
     return `<label class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0] cursor-pointer hover:bg-[#F3F6F9]">
-      <input type="checkbox" ${cur.ids.has(s.id) ? "checked" : ""} onchange="presetAdminToggle('${s.id}', this.checked)">
+      <input type="checkbox" ${cur.ids.has(s.id) ? "checked" : ""} ${cur.readonly ? "disabled" : ""} onchange="presetAdminToggle('${s.id}', this.checked)">
       <span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>
       <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}</span>
       <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(s.rarity)}</span>
@@ -1876,17 +1895,17 @@ function _renderPresetList() {
 function _updatePresetCount() {
   const el = document.getElementById("pwCount");
   const cur = _pwCur();
-  if (el && cur) el.textContent = `選択中 ${cur.ids.size} / ${SKILL_CATALOG.length}種`;
+  if (el && cur) el.textContent = cur.readonly ? `全${SKILL_CATALOG.length}種（各モードの母数です）` : `選択中 ${cur.ids.size} / ${SKILL_CATALOG.length}種`;
 }
 function presetAdminToggle(id, on) {
   const cur = _pwCur();
-  if (!cur) return;
+  if (!cur || cur.readonly) return;
   if (on) cur.ids.add(id); else cur.ids.delete(id);
   _updatePresetCount();
 }
 function presetAdminBulk(on) {
   const cur = _pwCur();
-  if (!cur) return;
+  if (!cur || cur.readonly) return;
   _pwVisible().forEach(s => { if (on) cur.ids.add(s.id); else cur.ids.delete(s.id); });
   _renderPresetList();
 }
@@ -1912,7 +1931,7 @@ function presetAdminDelete() {
   const nBoards = ensureSkillTiers().boards.filter(b => b.modeId === cur.id).length;
   if (!confirm(`モード「${cur.name}」を削除しますか？` + (nBoards ? `\n（このモードのTier表${nBoards}枚は削除されず、「その他」へ移動します）` : ''))) return;
   _pw = _pw.filter(p => p.id !== cur.id);
-  _pwId = _pw[0] ? _pw[0].id : "";
+  _pwId = _pw[0] ? _pw[0].id : PW_ALL_ID;
   _renderPresetAdminModal();
 }
 function closeSkillPresetAdminModal() {
