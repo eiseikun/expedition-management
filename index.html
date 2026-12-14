@@ -32,13 +32,6 @@
     }
     if (u === "/api/verify") return ok(body.password).then(g => g ? js({ok:true}) : js({ok:false},401));
     if (u === "/api/upload-wiki-image") return ok(body.password).then(g => g ? js({ url: body.dataUrl }) : js({ error:"パスワードが違います" }, 403));
-    if (u === "/api/tier-submissions") {
-      let list = []; try { list = JSON.parse(localStorage.getItem("nekopirate_tier_submissions")||"[]"); } catch(e){}
-      const sv = () => { try { localStorage.setItem("nekopirate_tier_submissions", JSON.stringify(list)); } catch(e){} };
-      if (body.action === "list") return ok(body.password).then(g => g ? js({ items:list }) : js({ error:"パスワードが違います" }, 403));
-      if (body.action === "delete") return ok(body.password).then(g => { if (!g) return js({ error:"パスワードが違います" }, 403); list = list.filter(x => x.id !== body.id); sv(); return js({ ok:true }); });
-      if (body.action === "submit") { const it = Object.assign({}, body, { id:"sub_"+Date.now(), createdAt:Date.now() }); delete it.password; delete it.action; list.unshift(it); sv(); return Promise.resolve(js({ ok:true, id:it.id })); }
-    }
     return Promise.resolve(js({ error:"この機能は共有サーバーが必要なため、このHTML単体では利用できません" }, 501));
   };
 })();
@@ -715,8 +708,7 @@ const CLAN_CONFIG = {
   defaultBossByDay: { "月":"月曜ボス","火":"火曜ボス","水":"水曜ボス","木":"木曜ボス","金":"金曜ボス","土":"土曜ボス","日":"日曜ボス" },
   dataEndpoint: "/api/data",
   authEndpoint: "/api/verify",
-  wikiImageEndpoint: "/api/upload-wiki-image",
-  tierSubmissionsEndpoint: "/api/tier-submissions"
+  wikiImageEndpoint: "/api/upload-wiki-image"
 };
 const DAYS_ORDER = ["月","火","水","木","金","土","日"];
 const ENEMY_TIER_OPTS = ["主力","2軍","第三",""];
@@ -1339,16 +1331,11 @@ const SKILL_RARITY_STYLE = {
   "上級":       { color: "#2D9B56", bg: "#EDF8F1", border: "#C2E6CE" }
 };
 const MY_SKILL_TIERS_STORAGE_KEY = "nekopirate_my_skill_tiers_v1";
-const MY_TIER_AUTHOR_STORAGE_KEY = "nekopirate_my_tier_author_v1";
 
 let mySkillTiers = null;             // 誰でも自由に作れるマイTier表（この端末に保存）
-let skillTierScope = "clan";         // "clan" (公式) | "sandbox" (自由に作る) | "submissions" (管理者用・みんなの投稿)
+let skillTierScope = "clan";         // "clan" (公式) | "sandbox" (マイTier表：その端末だけ・本人専用)
 let skillTierActiveBoardId = "";
 let mySkillTierActiveBoardId = "";
-let tierSubmissions = [];
-let tierSubmissionsLoaded = false;
-let tierSubmissionsLoading = false;
-let tierSubmissionActiveId = "";
 let skillTierSearch = "";
 let skillTierRarityF = "ALL";
 let skillTierCompactMode = false;    // true = 画像のみコンパクト
@@ -1372,7 +1359,7 @@ function _getSkillSpriteImg() {
 }
 
 function canEditSkillTier() {
-  if (skillTierScope === "submissions") return false;
+  // マイTier表は誰でも（管理者ログイン不要で）その端末内だけ編集できる。公式は管理者のみ。
   return skillTierScope === "sandbox" || isAdminAuthenticated;
 }
 
@@ -1499,25 +1486,14 @@ function ensureMySkillTiers() {
 
 function getCurrentSkillStore() {
   if (skillTierScope === "sandbox") return ensureMySkillTiers();
-  if (skillTierScope === "submissions") {
-    return {
-      boards: tierSubmissions.map(sub => {
-        const b = sub.board || {};
-        _normalizeBoard(b);
-        return { ...b, id: sub.id, _submission: sub };
-      })
-    };
-  }
   return ensureSkillTiers();
 }
 function getActiveBoardId() {
   if (skillTierScope === "sandbox") return mySkillTierActiveBoardId;
-  if (skillTierScope === "submissions") return tierSubmissionActiveId;
   return skillTierActiveBoardId;
 }
 function setActiveBoardId(id) {
   if (skillTierScope === "sandbox") mySkillTierActiveBoardId = id;
-  else if (skillTierScope === "submissions") tierSubmissionActiveId = id;
   else skillTierActiveBoardId = id;
 }
 function getActiveSkillBoard() {
@@ -1529,7 +1505,6 @@ function getActiveSkillBoard() {
   return found;
 }
 function saveCurrentSkillTierScope() {
-  if (skillTierScope === "submissions") return;
   if (skillTierScope === "sandbox") {
     try { localStorage.setItem(MY_SKILL_TIERS_STORAGE_KEY, JSON.stringify(mySkillTiers)); } catch {}
   } else {
@@ -1537,181 +1512,53 @@ function saveCurrentSkillTierScope() {
   }
 }
 function setSkillTierScope(scope) {
-  if (scope === "submissions" && !isAdminAuthenticated) return;
-  skillTierScope = (scope === "sandbox" || scope === "submissions") ? scope : "clan";
+  if (isAdminAuthenticated) scope = "clan";
+  skillTierScope = (scope === "sandbox") ? "sandbox" : "clan";
   if (skillTierScope === "sandbox") ensureMySkillTiers();
-  if (skillTierScope === "submissions" && !tierSubmissionsLoaded && !tierSubmissionsLoading) {
-    loadTierSubmissions();
-  }
   renderSkillTier();
 }
 
-async function loadTierSubmissions() {
-  if (!isAdminAuthenticated || !adminPassToken) return;
-  tierSubmissionsLoading = true;
-  renderSkillTier();
-  try {
-    const res = await fetch(CLAN_CONFIG.tierSubmissionsEndpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: adminPassToken, action: "list" })
-    });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
-    tierSubmissions = Array.isArray(d.items) ? d.items : [];
-    tierSubmissionsLoaded = true;
-    if (!tierSubmissions.some(x => x.id === tierSubmissionActiveId)) {
-      tierSubmissionActiveId = tierSubmissions[0]?.id || "";
-    }
-  } catch (e) {
-    alert("投稿一覧の読み込みに失敗しました: " + e.message);
-  } finally {
-    tierSubmissionsLoading = false;
-    renderSkillTier();
-  }
-}
-
-async function deleteTierSubmission(subId) {
-  if (!isAdminAuthenticated || !adminPassToken || !subId) return;
-  const target = tierSubmissions.find(x => x.id === subId);
-  if (!target) return;
-  if (!confirm(`投稿「${target.board?.title || "無題"}」（作成者: ${target.author || "匿名"}）をサーバーから削除しますか？`)) return;
-  try {
-    const res = await fetch(CLAN_CONFIG.tierSubmissionsEndpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: adminPassToken, action: "delete", id: subId })
-    });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
-    tierSubmissions = Array.isArray(d.items) ? d.items : tierSubmissions.filter(x => x.id !== subId);
-    tierSubmissionActiveId = tierSubmissions[0]?.id || "";
-    renderSkillTier();
-  } catch (e) {
-    alert("削除に失敗しました: " + e.message);
-  }
-}
-
-function openSaveMyTierToServerModal() {
+function openSaveMyTierModal() {
   const board = getActiveSkillBoard();
   if (!board) return;
-  let savedAuthor = "";
-  try { savedAuthor = localStorage.getItem(MY_TIER_AUTHOR_STORAGE_KEY) || ""; } catch {}
   const root = document.getElementById("dynamicModalRoot");
   root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3" onclick="this.remove()">
     <div class="bg-white rounded-xl max-w-sm w-full border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
       <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between">
-        <div class="text-sm font-bold text-[#231F1E]">個人Tier表を保存</div>
+        <div class="text-sm font-bold text-[#231F1E]">マイTier表を保存</div>
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
-        <p class="text-[11px] text-[#6E6762] leading-relaxed">端末に保存します。</p>
-        <div>
-          <label class="block text-[11px] font-bold text-[#6E6762] mb-1">作成者名（ニックネーム・任意）</label>
-          <input type="text" id="submitTierAuthorInput" value="${esc(savedAuthor)}" placeholder="例: ねこ太郎（未入力で匿名）" maxlength="30" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-2 bg-white">
-        </div>
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">この端末（ブラウザ）の中にだけ保存されます。他の人や他の端末には共有されません。</p>
         <div>
           <label class="block text-[11px] font-bold text-[#6E6762] mb-1">Tier表のタイトル</label>
-          <input type="text" id="submitTierTitleInput" value="${esc(board.title)}" maxlength="60" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-2 bg-white">
+          <input type="text" id="saveTierTitleInput" value="${esc(board.title)}" maxlength="60" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-2 bg-white">
         </div>
         <div>
           <label class="block text-[11px] font-bold text-[#6E6762] mb-1">ひとこと説明（任意）</label>
-          <textarea id="submitTierDescInput" rows="2" maxlength="300" placeholder="コンセプトや想定ステージなど" class="w-full text-xs border border-[#D8CFC2] rounded-md p-2 bg-white">${esc(board.desc || "")}</textarea>
+          <textarea id="saveTierDescInput" rows="2" maxlength="300" placeholder="コンセプトや想定ステージなど" class="w-full text-xs border border-[#D8CFC2] rounded-md p-2 bg-white">${esc(board.desc || "")}</textarea>
         </div>
         <div class="flex gap-2 pt-2 border-t border-[#F0EAE0]">
           <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-[#6E6762]">キャンセル</button>
-          <button type="button" id="execSubmitTierBtn" onclick="executeSaveMyTierToServer()" class="flex-1 py-2 rounded-md bg-[#4E7A56] hover:bg-[#3F6546] text-white font-bold">保存する</button>
+          <button type="button" onclick="executeSaveMyTier()" class="flex-1 py-2 rounded-md bg-[#4E7A56] hover:bg-[#3F6546] text-white font-bold">端末に保存</button>
         </div>
       </div>
     </div></div>`;
 }
 
-const _tierSyncInFlight = {};
-
-async function _syncMyTierToServer(board, opts) {
-  if (!board) return false;
-  const options = opts || {};
-  const bKey = board.id || "default";
-
-  // 同じ表の保存処理が進行中なら完了を待ってから最新IDを引き継ぐ（重複登録防止）
-  if (_tierSyncInFlight[bKey]) {
-    try { await _tierSyncInFlight[bKey]; } catch {}
-  }
-
-  let savedAuthor = "";
-  try { savedAuthor = localStorage.getItem(MY_TIER_AUTHOR_STORAGE_KEY) || ""; } catch {}
-  const author = String(options.author || savedAuthor || "").trim() || "匿名";
-
-  const payloadBoard = {
-    title: board.title || "マイTier表",
-    desc: board.desc || "",
-    updatedAt: board.updatedAt || getTodayDateStr(),
-    rows: board.rows,
-    order: board.order,
-    notes: board.notes || {}
-  };
-  const fingerprint = JSON.stringify({ author, ...payloadBoard });
-  if (options.skipIfUnchanged && board.serverSubId && board.lastSyncedHash === fingerprint) {
-    return true;
-  }
-
-  const task = (async () => {
-    try {
-      const res = await fetch(CLAN_CONFIG.tierSubmissionsEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ..._buildAuthHeaders() },
-        body: JSON.stringify({
-          action: "submit",
-          accessKey: getSavedToken(),
-          password: adminPassToken || "",
-          submissionId: board.serverSubId || "",
-          author,
-          board: payloadBoard
-        })
-      });
-      const d = await res.json().catch(() => ({}));
-      if (res.ok) {
-        board.serverSubId = d.id || board.serverSubId || "";
-        board.serverSavedAt = getTodayDateStr();
-        board.lastSyncedHash = fingerprint;
-        saveCurrentSkillTierScope();
-        tierSubmissionsLoaded = false;
-        return true;
-      }
-    } catch (e) {
-      console.warn("sync skipped:", e);
-    }
-    return false;
-  })();
-
-  _tierSyncInFlight[bKey] = task;
-  try {
-    return await task;
-  } finally {
-    if (_tierSyncInFlight[bKey] === task) delete _tierSyncInFlight[bKey];
-  }
-}
-
-async function executeSaveMyTierToServer() {
+function executeSaveMyTier() {
+  if (skillTierScope !== "sandbox") return;
   const board = getActiveSkillBoard();
   if (!board) return;
-  const author = (document.getElementById("submitTierAuthorInput")?.value || "").trim() || "匿名";
-  const title = (document.getElementById("submitTierTitleInput")?.value || "").trim() || board.title || "マイTier表";
-  const desc = (document.getElementById("submitTierDescInput")?.value || "").trim();
-
+  const title = (document.getElementById("saveTierTitleInput")?.value || "").trim() || board.title || "マイTier表";
+  const desc = (document.getElementById("saveTierDescInput")?.value || "").trim();
   board.title = title;
   board.desc = desc;
   board.updatedAt = getTodayDateStr();
-  try { localStorage.setItem(MY_TIER_AUTHOR_STORAGE_KEY, author === "匿名" ? "" : author); } catch {}
   saveCurrentSkillTierScope();
-
-  const btn = document.getElementById("execSubmitTierBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "端末に保存中です..."; }
-
-  await _syncMyTierToServer(board, { author, skipIfUnchanged: false });
   document.getElementById("dynamicModalRoot").innerHTML = "";
   renderSkillTier();
-  alert(`「${title}」を端末に保存しました！`);
+  alert(`「${title}」をこの端末に保存しました！`);
 }
 
 function copyClanBoardToMyTier() {
@@ -1902,28 +1749,11 @@ window.addEventListener("touchcancel", onSkillTouchEnd, { passive: true });
 function renderSkillTier() {
   const wrap = document.getElementById("wikiSubPanel-tier");
   if (!wrap) return;
+  // 管理者ログイン中はマイTier表を表示しない（クラン公式のみ）
+  if (isAdminAuthenticated && skillTierScope === "sandbox") skillTierScope = "clan";
   const st = getCurrentSkillStore();
-  const isSubmissions = skillTierScope === "submissions";
   const isSandbox = skillTierScope === "sandbox";
   const editable = canEditSkillTier();
-
-  // 管理者用「みんなの投稿」が空または読込中のとき
-  if (isSubmissions && (!st.boards || !st.boards.length)) {
-    const scopeTabsHtml = `<div class="grid grid-cols-3 gap-1.5">
-      <button type="button" onclick="setSkillTierScope('clan')" class="py-1.5 rounded-md text-[11px] font-bold bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]">クラン公式</button>
-      <button type="button" onclick="setSkillTierScope('sandbox')" class="py-1.5 rounded-md text-[11px] font-bold bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]">マイTier表</button>
-      <button type="button" onclick="setSkillTierScope('submissions')" class="py-1.5 rounded-md text-[11px] font-bold bg-[#1E5A8C] text-white">みんなの投稿</button>
-    </div>`;
-    wrap.innerHTML = `<div class="bg-white rounded-lg border border-[#E5DED4] p-3.5 space-y-3">
-      ${scopeTabsHtml}
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-bold text-[#231F1E]">サーバー保存された個人Tier表</span>
-        <button type="button" onclick="loadTierSubmissions()" class="px-2.5 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">再読込</button>
-      </div>
-      <div class="py-8 text-center text-xs text-[#6E6762]">${tierSubmissionsLoading ? '読み込み中...' : 'まだサーバーに保存された個人Tier表はありません。'}</div>
-    </div>`;
-    return;
-  }
 
   const board = getActiveSkillBoard();
   if (!board) return;
@@ -2054,28 +1884,13 @@ function renderSkillTier() {
       </div>`;
   }
 
-  const activeSub = isSubmissions ? board._submission : null;
-  const editBarHtml = isSubmissions ? `
-    <div class="pt-2 border-t border-[#F0EAE0] space-y-2">
-      <div class="p-2.5 rounded-md bg-[#F3F6F9] border border-[#E5DED4] text-[11px] flex items-center justify-between gap-2 flex-wrap">
-        <div class="min-w-0">
-          <div class="font-bold text-[#231F1E]">作成者: ${esc(activeSub?.author || "匿名")} <span class="text-[10px] font-normal text-[#6E6762]">(${esc(activeSub?.sourceLabel || "-")})</span></div>
-          <div class="text-[10px] text-[#6E6762]">保存日時: ${activeSub?.updatedAt ? new Date(activeSub.updatedAt).toLocaleString("ja-JP") : "-"}</div>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="loadTierSubmissions()" class="px-2 py-1 rounded border border-[#D8CFC2] bg-white text-[10px] font-bold text-[#231F1E]">更新</button>
-          <button type="button" onclick="openPromoteMyTierModal()" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold">公式へ昇格</button>
-          <button type="button" onclick="deleteTierSubmission('${esc(activeSub?.id || '')}')" class="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-600 text-[10px] font-bold">削除</button>
-        </div>
-      </div>
-    </div>` : editable ? `
+  const editBarHtml = editable ? `
     <div class="pt-2 border-t border-[#F0EAE0] space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" onclick="skillTierDndMode=!skillTierDndMode;renderSkillTier()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold ${skillTierDndMode ? 'bg-[#1E5A8C] text-white shadow-sm' : 'bg-[#F3F6F9] text-[#231F1E] border border-[#D8CFC2]'}">${skillTierDndMode ? '✋ D&D移動中（解除）' : '✋ ドラッグ移動'}</button>
           <button type="button" onclick="addTierRow()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#F3F6F9] text-[#231F1E] border border-[#D8CFC2]">＋ 行を追加</button>
-          ${isSandbox ? `<button type="button" onclick="openSaveMyTierToServerModal()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#4E7A56] hover:bg-[#3F6546] text-white">💾 保存</button>` : ''}
-          ${(isSandbox && isAdminAuthenticated) ? `<button type="button" onclick="openPromoteMyTierModal()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white">公式へ昇格</button>` : ''}
+          ${isSandbox ? `<button type="button" onclick="openSaveMyTierModal()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#4E7A56] hover:bg-[#3F6546] text-white">💾 保存</button>` : ''}
         </div>
         <button type="button" onclick="openTierBoardToolsModal()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#231F1E] text-white">表メニュー</button>
       </div>
@@ -2089,12 +1904,8 @@ function renderSkillTier() {
     </div>`;
 
   const scopeHeaderHtml = isAdminAuthenticated
-      ? `<div class="grid grid-cols-3 gap-1.5">
-          <button type="button" onclick="setSkillTierScope('clan')" class="py-1.5 rounded-md text-[11px] font-bold ${skillTierScope==='clan' ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">クラン公式</button>
-          <button type="button" onclick="setSkillTierScope('sandbox')" class="py-1.5 rounded-md text-[11px] font-bold ${skillTierScope==='sandbox' ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">マイTier表</button>
-          <button type="button" onclick="setSkillTierScope('submissions')" class="py-1.5 rounded-md text-[11px] font-bold ${skillTierScope==='submissions' ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">みんなの投稿${tierSubmissionsLoaded ? `(${tierSubmissions.length})` : ''}</button>
-        </div>`
-      : `<div class="grid grid-cols-2 gap-1.5">
+    ? `<div class="text-xs font-bold text-[#1E5A8C]">クラン公式Tier表（管理者）</div>`
+    : `<div class="grid grid-cols-2 gap-1.5">
           <button type="button" onclick="setSkillTierScope('clan')" class="py-1.5 rounded-md text-xs font-bold ${!isSandbox ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">クラン公式</button>
           <button type="button" onclick="setSkillTierScope('sandbox')" class="py-1.5 rounded-md text-xs font-bold ${isSandbox ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">自由に作る（マイTier表）</button>
         </div>`;
@@ -2105,11 +1916,7 @@ function renderSkillTier() {
 
       <div class="flex items-center justify-between gap-1.5">
         <select onchange="setActiveBoardId(this.value);renderSkillTier()" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
-          ${st.boards.map(b => {
-            const sub = b._submission;
-            const optLbl = sub ? `${b.title}（${sub.author || "匿名"}）` : b.title;
-            return `<option value="${esc(b.id)}"${b.id===board.id?' selected':''}>${esc(optLbl)}</option>`;
-          }).join("")}
+          ${st.boards.map(b => `<option value="${esc(b.id)}"${b.id===board.id?' selected':''}>${esc(b.title)}</option>`).join("")}
         </select>
         ${editable ? `<button type="button" onclick="openEditSkillBoardModal()" class="shrink-0 px-2.5 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] hover:bg-[#F3EFE8] text-[#231F1E] text-[11px] font-bold">名前編集</button>` : ''}
         <button type="button" onclick="openSkillTierImageModal()" class="shrink-0 px-3 py-1.5 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white text-[11px] font-bold">画像出力</button>
@@ -2176,7 +1983,7 @@ function openSkillDetailModal(skillId) {
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-4 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
-        ${isAdminAuthenticated ? `
+        ${(isAdminAuthenticated && skillTierScope === "clan") ? `
           <div class="space-y-1">
             <div class="flex items-center justify-between">
               <label class="text-[11px] font-bold text-[#6E6762]">スキル名を編集（管理者・全表共通）</label>
@@ -2211,7 +2018,7 @@ function saveSkillDetailChanges(skillId) {
   if (!canEditSkillTier()) return;
   const board = getActiveSkillBoard();
 
-  if (isAdminAuthenticated) {
+  if (isAdminAuthenticated && skillTierScope === "clan") {
     const st = ensureSkillTiers();
     const s = SKILL_CATALOG.find(x => x.id === skillId);
     const inp = document.getElementById("skillCustomNameInput");
@@ -2351,7 +2158,6 @@ function openTierBoardToolsModal() {
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-4 space-y-2 text-xs">
-        ${(isSandbox && isAdminAuthenticated) ? `<button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';openPromoteMyTierModal()" class="w-full py-2.5 px-3 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-left">★ このマイTier表をクラン公式へ昇格（コピー）</button>` : ''}
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';openEditSkillBoardModal()" class="w-full py-2 px-3 rounded-md border border-[#D8CFC2] bg-white font-bold text-left">この表の名前・説明・並び順を編集</button>
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';createNewSkillBoard(false)" class="w-full py-2.5 px-3 rounded-md bg-[#1E5A8C] text-white font-bold text-left">＋ 白紙から新しいTier表を作る</button>
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';createNewSkillBoard(true)" class="w-full py-2 px-3 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] font-bold text-left">現在の表を複製して新しく作る</button>
@@ -2438,107 +2244,6 @@ function moveCurrentSkillBoard(delta) {
   saveCurrentSkillTierScope();
   renderSkillTier();
   openEditSkillBoardModal();
-}
-
-/* --- マイTier表 → クラン公式へ昇格（コピー）モーダル（管理者専用） --- */
-function openPromoteMyTierModal() {
-  if (!isAdminAuthenticated || (skillTierScope !== "sandbox" && skillTierScope !== "submissions")) return;
-  const myBoard = getActiveSkillBoard();
-  const clanSt = ensureSkillTiers();
-
-  const root = document.getElementById("dynamicModalRoot");
-  root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3" onclick="this.remove()">
-    <div class="bg-white rounded-xl max-w-sm w-full border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
-      <div class="px-4 py-3 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between">
-        <div class="text-sm font-bold text-emerald-900">クラン公式へ昇格（コピー）</div>
-        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
-      </div>
-      <div class="p-4 space-y-3 text-xs">
-        <p class="text-[11px] text-[#6E6762] leading-relaxed">マイTier表「<strong class="text-[#231F1E]">${esc(myBoard.title)}</strong>」の内容（行構成・並び順・メモ）をクラン公式へ反映します。</p>
-        <div>
-          <label class="block text-[11px] font-bold text-[#6E6762] mb-1">反映先の公式Tier表</label>
-          <select id="promoteTargetSelect" onchange="onPromoteTargetChange()" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-2 bg-white">
-            <option value="__NEW__">＋ 新しい公式Tier表として追加</option>
-            ${clanSt.boards.map(b => `<option value="${esc(b.id)}">既存を上書き：${esc(b.title)}</option>`).join("")}
-          </select>
-        </div>
-        <div>
-          <label class="block text-[11px] font-bold text-[#6E6762] mb-1">公式でのタイトル</label>
-          <input type="text" id="promoteTitleInput" value="${esc(myBoard.title)}" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-2 bg-white">
-        </div>
-        <div class="flex gap-2 pt-2 border-t border-[#F0EAE0]">
-          <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-[#6E6762]">キャンセル</button>
-          <button type="button" id="execPromoteBtn" onclick="executePromoteMyTierToClan()" class="flex-1 py-2 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-bold">公式へ反映する</button>
-        </div>
-      </div>
-    </div></div>`;
-}
-
-function onPromoteTargetChange() {
-  const sel = document.getElementById("promoteTargetSelect");
-  const inp = document.getElementById("promoteTitleInput");
-  if (!sel || !inp) return;
-  if (sel.value === "__NEW__") {
-    inp.value = getActiveSkillBoard().title;
-  } else {
-    const found = ensureSkillTiers().boards.find(b => b.id === sel.value);
-    if (found) inp.value = found.title;
-  }
-}
-
-async function executePromoteMyTierToClan() {
-  if (!isAdminAuthenticated || (skillTierScope !== "sandbox" && skillTierScope !== "submissions")) return;
-  const myBoard = getActiveSkillBoard();
-  const targetId = document.getElementById("promoteTargetSelect")?.value || "__NEW__";
-  const title = (document.getElementById("promoteTitleInput")?.value || "").trim() || myBoard.title;
-  const clanSt = ensureSkillTiers();
-
-  const clonedOrder = {};
-  Object.entries(myBoard.order || {}).forEach(([k, arr]) => { clonedOrder[k] = arr.slice(); });
-  const clonedRows = myBoard.rows.map(r => ({ ...r }));
-  const clonedNotes = { ...(myBoard.notes || {}) };
-
-  let nextBoardId = "";
-  if (targetId === "__NEW__") {
-    const nb = {
-      id: "tb_" + Date.now(),
-      title,
-      desc: myBoard.desc || "",
-      updatedAt: getTodayDateStr(),
-      rows: clonedRows,
-      order: clonedOrder,
-      notes: clonedNotes
-    };
-    _syncBoardLegacyTiers(nb);
-    clanSt.boards.push(nb);
-    nextBoardId = nb.id;
-  } else {
-    const existing = clanSt.boards.find(b => b.id === targetId);
-    if (!existing) return;
-    if (!confirm(`公式Tier表「${existing.title}」をこの内容で上書きしますか？`)) return;
-    existing.title = title;
-    existing.desc = myBoard.desc || "";
-    existing.updatedAt = getTodayDateStr();
-    existing.rows = clonedRows;
-    existing.order = clonedOrder;
-    existing.notes = clonedNotes;
-    _syncBoardLegacyTiers(existing);
-    nextBoardId = existing.id;
-  }
-
-  const btn = document.getElementById("execPromoteBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "保存中..."; }
-  _saveLocalCache();
-  const ok = await pushStateToServer(true);
-  if (ok) {
-    document.getElementById("dynamicModalRoot").innerHTML = "";
-    skillTierScope = "clan";
-    skillTierActiveBoardId = nextBoardId;
-    renderSkillTier();
-    alert(`クラン公式へ「${title}」を反映しました！`);
-  } else if (btn) {
-    btn.disabled = false; btn.textContent = "公式へ反映する";
-  }
 }
 
 function applyTierLabelPreset(kind) {
@@ -2974,10 +2679,6 @@ async function refreshSkillTierImagePreview() {
 async function openSkillTierImageModal() {
   const board = getActiveSkillBoard();
   if (!board) return;
-  // 個人Tier表（公開URL含む）は画像出力を押しただけでも裏側で自動保存・上書き更新
-  if (skillTierScope === "sandbox") {
-    _syncMyTierToServer(board, { skipIfUnchanged: true });
-  }
   _tierImgOptCompact = skillTierCompactMode;
   _tierImgOptHideOther = skillTierHideOther;
   _tierImgOptShowNotes = skillTierShowNotes;
