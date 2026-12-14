@@ -4221,6 +4221,26 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // 指定日のスコアありデータを、スコアの高い順に順位へ並べ直す。
+  // その日に既にある順位番号（飛び番号含む）を再利用し、足りない分は末尾に追加する。
+  function autoRankDate(arr, date){
+    const isScored = e => e.scoreNum!=null && !isNaN(e.scoreNum);
+    const scored = arr.filter(e=>e.date===date && isScored(e));
+    if(!scored.length) return arr;
+    const usedByUnscored = new Set(arr.filter(e=>e.date===date && !isScored(e) && e.rank!=null).map(e=>e.rank));
+    const slots = [...new Set(scored.filter(e=>e.rank!=null && !usedByUnscored.has(e.rank)).map(e=>e.rank))].sort((a,b)=>a-b);
+    let next = slots.length ? slots[slots.length-1] : 0;
+    while(slots.length < scored.length){
+      next++;
+      if(usedByUnscored.has(next)) continue;
+      slots.push(next);
+    }
+    const sorted = scored.slice().sort((a,b)=> (b.scoreNum-a.scoreNum) || ((a.rank==null?1e9:a.rank)-(b.rank==null?1e9:b.rank)) || a.name.localeCompare(b.name));
+    const newRank = new Map();
+    sorted.forEach((e,i)=>newRank.set(e.id, slots[i]));
+    return arr.map(e=> newRank.has(e.id) ? {...e, rank:newRank.get(e.id)} : e);
+  }
+
   function importRowsToEntries(rows, headerMap, existingArr, scope){
     let arr = [...existingArr];
     let added=0, updated=0, skipped=0, linked=0;
@@ -5197,7 +5217,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const entries = getEntries(scope);
 
     const allDatesForScope = [...new Set(entries.map(e=>e.date))].sort();
-    const manageRangeStart = sd.manageDateRangeStart || (allDatesForScope[0]||'');
+    const manageRangeStart = sd.manageDateRangeStart || (allDatesForScope[allDatesForScope.length-1]||'');
     const manageRangeEnd = sd.manageDateRangeEnd || (allDatesForScope[allDatesForScope.length-1]||'');
     const manageEntries = entries
       .filter(e=> sd.manageFilter.length===0 || sd.manageFilter.includes(e.name))
@@ -5360,18 +5380,30 @@ window.addEventListener("DOMContentLoaded", () => {
           <tbody>
           ${manageEntries.length ? manageEntries.map(e=>{
             const scoreDisplay = formatScoreForScope(e.scoreNum, scope);
+            if(sd.manageEditId===e.id){
+              return `<tr>
+              <td><input class="mi-input" type="date" data-edit-field="date" value="${esc(e.date)}" style="min-width:130px;"></td>
+              <td><input class="mi-input" type="text" data-edit-field="name" list="mi-edit-names" value="${esc(e.name)}" style="min-width:110px;">
+                <datalist id="mi-edit-names">${scopeAllKnown(scope).map(m=>`<option value="${esc(m)}"></option>`).join('')}</datalist></td>
+              <td><input class="mi-input" type="text" data-edit-field="score" data-orig="${esc(scoreDisplay)}" placeholder="631.87" value="${esc(scoreDisplay)}" style="min-width:90px;"></td>
+              <td><input class="mi-input" type="text" inputmode="numeric" data-edit-field="rank" placeholder="自動" value="${e.rank!=null?e.rank:''}" style="min-width:56px;"></td>
+              <td style="white-space:nowrap;"><button class="mi-btn mi-btn-gold mi-btn-sm" data-action="saveEdit" data-val="${e.id}">保存</button>
+                <button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="cancelEdit">取消</button></td>
+            </tr>`;
+            }
             return `<tr>
               <td style="font-family:'JetBrains Mono',monospace;">${e.date}</td>
               <td>${esc(e.name)}</td>
               <td style="font-family:'JetBrains Mono',monospace;">${scoreDisplay?esc(scoreDisplay):'ー'}</td>
               <td style="font-family:'JetBrains Mono',monospace;">${e.rank!=null?e.rank:'ー'}</td>
-              <td><button class="mi-btn mi-btn-danger mi-btn-sm" data-action="deleteEntry" data-val="${e.id}">削除</button></td>
+              <td style="white-space:nowrap;"><button class="mi-btn mi-btn-ghost mi-btn-sm" data-action="startEdit" data-val="${e.id}">編集</button>
+                <button class="mi-btn mi-btn-danger mi-btn-sm" data-action="deleteEntry" data-val="${e.id}">削除</button></td>
             </tr>`;
           }).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--text-faint);padding:20px 0;">データがありません</td></tr>`}
           </tbody>
         </table>
         </div>
-        <div class="mi-note" style="margin-bottom:0;">${manageEntries.length}件表示中</div>
+        <div class="mi-note" style="margin-bottom:0;">${manageEntries.length}件表示中<br>※ 編集時、スコアを入力した行の順位は、その日のスコア順に自動で付け直されます（スコアが空欄の行だけ順位を手入力できます）。</div>
         ${manageEntries.length ? `<div style="margin-top:12px;text-align:right;"><button class="mi-btn mi-btn-danger" data-action="deleteAll">表示中のデータを全削除</button></div>` : ''}
       `)}
 
@@ -5685,11 +5717,15 @@ window.addEventListener("DOMContentLoaded", () => {
         store.calOpenField = null;
       } else {
         store.calOpenField = val;
-        const current = field==='single'
+        let current = field==='single'
           ? (target==='personalRaidDate' ? state.personalRaidDate : sd[target])
           : (target==='personalGraphRange'
               ? (field==='start' ? state.personalGraphRangeStart : state.personalGraphRangeEnd)
               : sd[`${target}Range${field==='start'?'Start':'End'}`]);
+        if(!current && target==='manageDate'){
+          const ds = [...new Set(getEntries(scope).map(e=>e.date))].sort();
+          current = ds[ds.length-1] || current;
+        }
         store.calViewMonth = monthOf(current);
       }
       render(); return;
@@ -5722,6 +5758,12 @@ window.addEventListener("DOMContentLoaded", () => {
           }
         } else {
           const startKey = `${target}RangeStart`, endKey = `${target}RangeEnd`;
+          if(target==='manageDate'){
+            const ds = [...new Set(getEntries(scope).map(e=>e.date))].sort();
+            const last = ds[ds.length-1] || null;
+            if(!sd[startKey]) sd[startKey] = last;
+            if(!sd[endKey]) sd[endKey] = last;
+          }
           if(field==='start'){
             sd[startKey] = val;
             if(sd[endKey] && val>sd[endKey]) sd[endKey] = val;
@@ -6252,6 +6294,64 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
+    if(action==='startEdit'){ sd.manageEditId = val; render(); return; }
+    if(action==='cancelEdit'){ sd.manageEditId = null; render(); return; }
+    if(action==='saveEdit'){
+      const g = k => { const el = document.querySelector(`[data-edit-field="${k}"]`); return el ? el.value.trim() : ''; };
+      let arr = getEntries(scope).slice();
+      const idx = arr.findIndex(e=>e.id===val);
+      if(idx<0){ sd.manageEditId = null; render(); return; }
+      const prev = arr[idx];
+      const date = g('date');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ showToast('日付を正しく入力してください'); return; }
+      const name = resolveName(scope, g('name'));
+      if(!name){ showToast(`${scopeLabel(scope).title}名を入力してください`); return; }
+      if(arr.some(e=>e.id!==prev.id && e.date===date && e.name===name)){ showToast('同じ日付・同じ名前のデータが既にあります'); return; }
+      const rawScore = g('score');
+      const scoreEl = document.querySelector('[data-edit-field="score"]');
+      let scoreRaw = '', scoreNum = null;
+      if(rawScore){
+        if(scoreEl && rawScore===scoreEl.dataset.orig && prev.scoreNum!=null){
+          scoreRaw = prev.scoreRaw; scoreNum = prev.scoreNum; // 未変更なら元の精度を維持
+        } else {
+          const p = parseImportedScore(rawScore, scope);
+          if(p.scoreNum===null){ showToast('スコアの形式が正しくありません（例: 631.87 / 850B / 8.67T）'); return; }
+          scoreRaw = p.scoreRaw; scoreNum = p.scoreNum;
+        }
+      }
+      let rank = null;
+      if(scoreNum==null){
+        const rr = g('rank');
+        if(rr){ rank = parseImportedRank(rr); if(rank==null || rank<1){ showToast('順位は1以上の数字で入力してください'); return; } }
+      } else {
+        rank = prev.rank; // 後で自動再計算
+      }
+      const rec = {id: prev.id, date, name, scoreRaw, scoreNum, rank};
+      arr[idx] = rec;
+      if(scoreNum==null && rank!=null){
+        arr = clearStaleRanks(arr, new Map([[date, new Map([[rank, name]])]]));
+      }
+      arr = autoRankDate(arr, date);
+      if(prev.date!==date) arr = autoRankDate(arr, prev.date);
+      // 新しい名前が名簿に無ければ追加
+      const rkey = scopeRosterKey(scope);
+      if(settings[rkey] && settings[rkey].length && !settings[rkey].includes(name)){
+        settings[rkey].push(name);
+        await saveSettings();
+      }
+      // 編集後の日付が表示期間の外なら、期間を広げて行が消えないようにする
+      const sKey = sd.manageDateRangeStart, eKey = sd.manageDateRangeEnd;
+      if(sKey && date<sKey) sd.manageDateRangeStart = date;
+      if(eKey && date>eKey) sd.manageDateRangeEnd = date;
+      sd.manageEditId = null;
+      setEntries(scope, arr);
+      await persistEntries(scope);
+      const saved = arr.find(e=>e.id===rec.id);
+      if(saved) await syncToPersonalIfOwner(scope, saved.name, saved.date, saved.scoreRaw, saved.scoreNum);
+      showToast('編集を保存しました');
+      render();
+      return;
+    }
     if(action==='deleteEntry'){
       setEntries(scope, getEntries(scope).filter(e=>e.id!==val));
       await persistEntries(scope);
@@ -6262,7 +6362,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if(confirm('表示中のデータをすべて削除します。よろしいですか？')){
         const allEntries = getEntries(scope);
         const allDates = [...new Set(allEntries.map(e=>e.date))].sort();
-        const rangeStart = sd.manageDateRangeStart || (allDates[0]||'');
+        const rangeStart = sd.manageDateRangeStart || (allDates[allDates.length-1]||'');
         const rangeEnd = sd.manageDateRangeEnd || (allDates[allDates.length-1]||'');
         const toDeleteIds = new Set(
           allEntries
