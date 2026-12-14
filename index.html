@@ -1835,22 +1835,109 @@ function executeBoardMode() {
   renderSkillTier();
 }
 
+/* --- 管理者：スキル管理（大枠の設定）全スキルの名前・品質を編集。全モード・全表・マイTier表に共通 --- */
+let _smSearch = "", _smRarity = "ALL", _smEdit = "";
+function openSkillMasterModal() {
+  if (!isAdminAuthenticated) return;
+  ensureSkillTiers();
+  _smSearch = ""; _smRarity = "ALL"; _smEdit = "";
+  _renderSkillMasterModal();
+}
+function _smVisible() {
+  const q = _smSearch.trim().toLowerCase();
+  return SKILL_CATALOG.filter(s => {
+    if (_smRarity !== "ALL" && getSkillRarity(s.id) !== _smRarity) return false;
+    if (q) {
+      const d = getSkillDisplayName(s.id).toLowerCase();
+      if (!d.includes(q) && !s.name.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+}
+function _renderSkillMasterModal() {
+  const root = document.getElementById("dynamicModalRoot");
+  root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl max-w-lg w-full border border-[#E5DED4] shadow-xl overflow-hidden flex flex-col" style="max-height:92vh;">
+      <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between shrink-0">
+        <div class="text-sm font-bold text-[#231F1E]">スキル管理（全スキル）</div>
+        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';renderSkillTier()" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
+      </div>
+      <div class="p-3 space-y-2 text-xs border-b border-[#F0EAE0] shrink-0">
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">スキル自体の名前と品質（レア度）を直せます。全モード・全Tier表・マイTier表に共通で反映され、変更はすぐ保存されます。※モードごとに出てくるスキルの設定は「⚙ モード管理」で行います。</p>
+        <input type="search" value="${esc(_smSearch)}" oninput="_smSearch=this.value;_renderSkillMasterList()" placeholder="スキル名で検索..." autocomplete="off" class="w-full text-xs border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
+        <div class="grid grid-cols-5 gap-1">
+          ${["ALL", ...SKILL_RARITIES].map(r => `<button type="button" onclick="_smRarity='${r}';_renderSkillMasterModal()" class="py-1 rounded text-[10px] font-bold ${_smRarity === r ? "bg-[#231F1E] text-white" : "bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]"}">${r === "ALL" ? "すべて" : r}</button>`).join("")}
+        </div>
+        <div id="smCount" class="text-[11px] font-bold text-[#231F1E]"></div>
+      </div>
+      <div id="smList" class="overflow-y-auto flex-1 min-h-[120px]"></div>
+      <div class="p-3 border-t border-[#F0EAE0] shrink-0">
+        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';renderSkillTier()" class="w-full py-2 rounded-md bg-[#231F1E] text-white font-bold text-xs">閉じる</button>
+      </div>
+    </div></div>`;
+  _renderSkillMasterList();
+}
+function _renderSkillMasterList() {
+  const box = document.getElementById("smList");
+  if (!box) return;
+  const vis = _smVisible();
+  const cnt = document.getElementById("smCount");
+  if (cnt) cnt.textContent = `${vis.length} / ${SKILL_CATALOG.length}種を表示中`;
+  box.innerHTML = vis.length ? vis.map(s => {
+    const rar = getSkillRarity(s.id);
+    const rs = SKILL_RARITY_STYLE[rar] || { color: "#6E6762", bg: "#F3F6F9", border: "#E5DED4" };
+    const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
+    const sprite = `<span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>`;
+    if (_smEdit === s.id) {
+      return `<div class="px-3 py-2 border-b border-[#F0EAE0] bg-[#F9FBFD] space-y-1.5">
+        <div class="flex items-center gap-2.5">${sprite}<span class="text-[10px] text-[#8C8279]">初期値: ${esc(s.name)}／${esc(s.rarity)}</span></div>
+        <div class="flex gap-1.5">
+          <input type="text" id="smName" value="${esc(getSkillDisplayName(s.id))}" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
+          <select id="smRarityInput" class="shrink-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2 py-1.5 bg-white">
+            ${SKILL_RARITIES.map(r => `<option value="${r}"${r === rar ? " selected" : ""}>${r}</option>`).join("")}
+          </select>
+        </div>
+        <div class="flex gap-1.5">
+          <button type="button" onclick="smSave('${s.id}')" class="flex-1 py-1.5 rounded-md bg-[#1E5A8C] text-white text-[11px] font-bold">保存</button>
+          <button type="button" onclick="_smEdit='';_renderSkillMasterList()" class="flex-1 py-1.5 rounded-md border border-[#D8CFC2] text-[11px] font-bold text-[#6E6762]">取消</button>
+          ${isSkillCustomized(s.id) ? `<button type="button" onclick="smReset('${s.id}')" class="shrink-0 px-2.5 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-600 text-[11px] font-bold">初期値に戻す</button>` : ""}
+        </div>
+      </div>`;
+    }
+    return `<div class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0]">
+      ${sprite}
+      <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}${isSkillCustomized(s.id) ? ' <span class="text-[9px] text-[#1E5A8C]">（変更済み）</span>' : ""}</span>
+      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(rar)}</span>
+      <button type="button" onclick="_smEdit='${s.id}';_renderSkillMasterList()" class="shrink-0 px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">編集</button>
+    </div>`;
+  }).join("") : `<div class="py-8 text-center text-[11px] text-[#8C8279]">該当するスキルがありません</div>`;
+}
+function smSave(id) {
+  if (!isAdminAuthenticated) return;
+  setSkillMaster(id, document.getElementById("smName")?.value || "", document.getElementById("smRarityInput")?.value || "");
+  saveState();
+  _smEdit = "";
+  _renderSkillMasterList();
+}
+function smReset(id) {
+  if (!isAdminAuthenticated) return;
+  resetSkillMaster(id);
+  saveState();
+  _smEdit = "";
+  _renderSkillMasterList();
+}
+
 /* --- 管理者：モード別スキル設定（出てくるスキルの初期プリセット） --- */
-let _pw = null, _pwId = "", _pwSearch = "", _pwRarity = "ALL", _pwEditSkill = "";
+let _pw = null, _pwId = "", _pwSearch = "", _pwRarity = "ALL";
 function openSkillPresetAdminModal() {
   if (!isAdminAuthenticated) return;
   ensureSkillTiers();
   _pw = getSkillPresets().map(p => ({ id: p.id, name: p.name, ids: new Set(p.skillIds || []) }));
-  _pwId = _pw[0] ? _pw[0].id : PW_ALL_ID;
-  _pwSearch = ""; _pwRarity = "ALL"; _pwEditSkill = "";
+  _pwId = _pw[0] ? _pw[0].id : "";
+  _pwSearch = ""; _pwRarity = "ALL";
   _renderPresetAdminModal();
 }
-const PW_ALL_ID = "__all";
-function _pwCur() {
-  if (!_pw) return null;
-  if (_pwId === PW_ALL_ID) return { id: PW_ALL_ID, name: "全スキル", ids: new Set(SKILL_CATALOG.map(s => s.id)), readonly: true };
-  return _pw.find(p => p.id === _pwId) || null;
-}
+function _pwCur() { return _pw ? (_pw.find(p => p.id === _pwId) || null) : null; }
 function _pwVisible() {
   const q = _pwSearch.trim().toLowerCase();
   return SKILL_CATALOG.filter(s => {
@@ -1868,18 +1955,17 @@ function _renderPresetAdminModal() {
   root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
     <div class="bg-white rounded-xl max-w-lg w-full border border-[#E5DED4] shadow-xl overflow-hidden flex flex-col" style="max-height:92vh;">
       <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between shrink-0">
-        <div class="text-sm font-bold text-[#231F1E]">モード・スキル管理</div>
+        <div class="text-sm font-bold text-[#231F1E]">モード管理</div>
         <button type="button" onclick="closeSkillPresetAdminModal()" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-3 space-y-2 text-xs border-b border-[#F0EAE0] shrink-0">
-        <p class="text-[11px] text-[#6E6762] leading-relaxed">モード（魔物襲来・攻略など）の追加・名前変更・削除と、モードごとに「出てくる可能性があるスキル」の設定ができます。「📚 全スキル」を選ぶと、スキル自体の名前と品質（レア度）を直せます（全モード・全表・マイTier表に共通で反映。変更はすぐ保存されます）。</p>
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">モード（魔物襲来・攻略など）の追加・名前変更・削除と、モードごとに「出てくる可能性があるスキル」の設定ができます。スキル自体の名前・品質の修正は、上の「📚 スキル管理」から行います。</p>
         <div class="flex items-center gap-1.5">
           <select onchange="_pwId=this.value;_renderPresetAdminModal()" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
-            <option value="${PW_ALL_ID}"${_pwId === PW_ALL_ID ? " selected" : ""}>📚 全スキル（母数・編集不可）</option>
             ${_pw.map(p => `<option value="${esc(p.id)}"${p.id === _pwId ? " selected" : ""}>${esc(p.name)}</option>`).join("")}
           </select>
           <button type="button" onclick="presetAdminAdd()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">＋追加</button>
-          ${(cur && !cur.readonly) ? `<button type="button" onclick="presetAdminRename()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">名前変更</button>
+          ${cur ? `<button type="button" onclick="presetAdminRename()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">名前変更</button>
           <button type="button" onclick="presetAdminDelete()" class="shrink-0 px-2 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-600 text-[11px] font-bold">削除</button>` : ""}
         </div>
         ${cur ? `
@@ -1891,7 +1977,7 @@ function _renderPresetAdminModal() {
         </div>
         <div class="flex items-center justify-between">
           <span id="pwCount" class="text-[11px] font-bold text-[#231F1E]"></span>
-          <span class="flex gap-1.5 ${cur.readonly ? "hidden" : ""}">
+          <span class="flex gap-1.5">
             <button type="button" onclick="presetAdminBulk(true)" class="px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">表示中を全選択</button>
             <button type="button" onclick="presetAdminBulk(false)" class="px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">表示中を全解除</button>
           </span>
@@ -1914,37 +2000,11 @@ function _renderPresetList() {
     const rar = getSkillRarity(s.id);
     const rs = SKILL_RARITY_STYLE[rar] || { color: "#6E6762", bg: "#F3F6F9", border: "#E5DED4" };
     const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
-    const sprite = `<span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>`;
-    const badge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(rar)}</span>`;
-    if (cur.readonly) {
-      if (_pwEditSkill === s.id) {
-        return `<div class="px-3 py-2 border-b border-[#F0EAE0] bg-[#F9FBFD] space-y-1.5">
-          <div class="flex items-center gap-2.5">${sprite}<span class="text-[10px] text-[#8C8279]">初期値: ${esc(s.name)}／${esc(s.rarity)}</span></div>
-          <div class="flex gap-1.5">
-            <input type="text" id="pwSkillName" value="${esc(getSkillDisplayName(s.id))}" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
-            <select id="pwSkillRarity" class="shrink-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2 py-1.5 bg-white">
-              ${SKILL_RARITIES.map(r => `<option value="${r}"${r === rar ? " selected" : ""}>${r}</option>`).join("")}
-            </select>
-          </div>
-          <div class="flex gap-1.5">
-            <button type="button" onclick="pwSkillSave('${s.id}')" class="flex-1 py-1.5 rounded-md bg-[#1E5A8C] text-white text-[11px] font-bold">保存</button>
-            <button type="button" onclick="_pwEditSkill='';_renderPresetList()" class="flex-1 py-1.5 rounded-md border border-[#D8CFC2] text-[11px] font-bold text-[#6E6762]">取消</button>
-            ${isSkillCustomized(s.id) ? `<button type="button" onclick="pwSkillReset('${s.id}')" class="shrink-0 px-2.5 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-600 text-[11px] font-bold">初期値に戻す</button>` : ""}
-          </div>
-        </div>`;
-      }
-      return `<div class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0]">
-        ${sprite}
-        <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}${isSkillCustomized(s.id) ? ' <span class="text-[9px] text-[#1E5A8C]">（変更済み）</span>' : ""}</span>
-        ${badge}
-        <button type="button" onclick="_pwEditSkill='${s.id}';_renderPresetList()" class="shrink-0 px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">編集</button>
-      </div>`;
-    }
     return `<label class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0] cursor-pointer hover:bg-[#F3F6F9]">
       <input type="checkbox" ${cur.ids.has(s.id) ? "checked" : ""} onchange="presetAdminToggle('${s.id}', this.checked)">
-      ${sprite}
+      <span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>
       <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}</span>
-      ${badge}
+      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(rar)}</span>
     </label>`;
   }).join("") : `<div class="py-8 text-center text-[11px] text-[#8C8279]">該当するスキルがありません</div>`;
   _updatePresetCount();
@@ -1952,25 +2012,7 @@ function _renderPresetList() {
 function _updatePresetCount() {
   const el = document.getElementById("pwCount");
   const cur = _pwCur();
-  if (el && cur) el.textContent = cur.readonly ? `全${SKILL_CATALOG.length}種（各モードの母数です）` : `選択中 ${cur.ids.size} / ${SKILL_CATALOG.length}種`;
-}
-function pwSkillSave(id) {
-  if (!isAdminAuthenticated) return;
-  const name = document.getElementById("pwSkillName")?.value || "";
-  const rar = document.getElementById("pwSkillRarity")?.value || "";
-  setSkillMaster(id, name, rar);
-  saveState();
-  _pwEditSkill = "";
-  _renderPresetList();
-  renderSkillTier();
-}
-function pwSkillReset(id) {
-  if (!isAdminAuthenticated) return;
-  resetSkillMaster(id);
-  saveState();
-  _pwEditSkill = "";
-  _renderPresetList();
-  renderSkillTier();
+  if (el && cur) el.textContent = `選択中 ${cur.ids.size} / ${SKILL_CATALOG.length}種`;
 }
 function presetAdminToggle(id, on) {
   const cur = _pwCur();
@@ -2006,7 +2048,7 @@ function presetAdminDelete() {
   const nBoards = ensureSkillTiers().boards.filter(b => b.modeId === cur.id).length;
   if (!confirm(`モード「${cur.name}」を削除しますか？` + (nBoards ? `\n（このモードのTier表${nBoards}枚は削除されず、「その他」へ移動します）` : ''))) return;
   _pw = _pw.filter(p => p.id !== cur.id);
-  _pwId = _pw[0] ? _pw[0].id : PW_ALL_ID;
+  _pwId = _pw[0] ? _pw[0].id : "";
   _renderPresetAdminModal();
 }
 function closeSkillPresetAdminModal() {
@@ -2206,7 +2248,10 @@ window.addEventListener("touchcancel", onSkillTouchEnd, { passive: true });
 /* --- メイン描画（TierMaker風横帯レイアウト） --- */
 function _tierScopeHeaderHtml(isSandbox) {
   return isAdminAuthenticated
-    ? `<div class="text-xs font-bold text-[#1E5A8C]">クラン公式Tier表（管理者）</div>`
+    ? `<div class="flex items-center justify-between gap-2">
+        <div class="text-xs font-bold text-[#1E5A8C]">クラン公式Tier表（管理者）</div>
+        <button type="button" onclick="openSkillMasterModal()" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-[#1E5A8C] border border-[#1E5A8C]">📚 スキル管理</button>
+      </div>`
     : `<div class="grid grid-cols-2 gap-1.5">
           <button type="button" onclick="setSkillTierScope('clan')" class="py-1.5 rounded-md text-xs font-bold ${!isSandbox ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">クラン公式</button>
           <button type="button" onclick="setSkillTierScope('sandbox')" class="py-1.5 rounded-md text-xs font-bold ${isSandbox ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">自由に作る（マイTier表）</button>
@@ -2222,7 +2267,7 @@ function _clanModeBarHtml(st) {
     <div class="text-[10px] font-bold text-[#6E6762]">モードを選ぶ</div>
     <div class="flex flex-wrap items-center gap-1.5">
       ${groups.map(g => `<button type="button" onclick="setSkillTierMode('${esc(g.id)}')" class="px-3 py-1 rounded-full text-[11px] font-bold ${g.id === cur ? 'bg-[#231F1E] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">${esc(g.name)}${(admin || sandbox) ? `（${g.boards.length}）` : ''}</button>`).join("")}
-      ${admin ? `<button type="button" onclick="openSkillPresetAdminModal()" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white text-[#1E5A8C] border border-[#1E5A8C]">⚙ モード・スキル管理</button>
+      ${admin ? `<button type="button" onclick="openSkillPresetAdminModal()" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white text-[#1E5A8C] border border-[#1E5A8C]">⚙ モード管理</button>
       ` : ""}
       ${(admin || sandbox) ? `<button type="button" onclick="createNewSkillBoard(false)" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#1E5A8C] text-white">＋ 表を追加</button>` : ""}
     </div>
