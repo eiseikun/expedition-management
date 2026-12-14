@@ -1371,7 +1371,31 @@ function getSkillDisplayName(skillId) {
   return s ? s.name : skillId;
 }
 
-function _normalizeBoard(b) {
+/* --- モード別スキル構成（その表に「出てくる可能性があるスキル」） ---
+   skillTiers.presets = [{ id, name, skillIds:[...] }]（管理者が設定）
+   board.modeId = 選んだモード（未指定=すべてのスキル）／board.allowed = そのスキル構成のコピー（予備） */
+function getSkillPresets() {
+  return (skillTiers && Array.isArray(skillTiers.presets)) ? skillTiers.presets : [];
+}
+function _boardAllowedIds(b) {
+  if (b.modeId) {
+    const p = getSkillPresets().find(x => x.id === b.modeId);
+    if (p && Array.isArray(p.skillIds)) return new Set(p.skillIds);
+  }
+  if (Array.isArray(b.allowed)) return new Set(b.allowed);
+  return null;
+}
+function getBoardModeLabel(b) {
+  const p = b && b.modeId ? getSkillPresets().find(x => x.id === b.modeId) : null;
+  return p ? p.name : "";
+}
+
+function _normalizeBoard(b, forcePool) {
+  const allow = _boardAllowedIds(b);
+  if (allow && b.modeId) b.allowed = Array.from(allow);
+  const inMode = id => !allow || allow.has(id);
+  const catalogForBoard = SKILL_CATALOG.filter(s => inMode(s.id));
+  const unseenToPool = !!(forcePool || b.modeId || Array.isArray(b.allowed));
   if (!Array.isArray(b.rows) || !b.rows.length) {
     b.rows = DEFAULT_TIER_ROWS.map(r => ({ ...r }));
   }
@@ -1380,7 +1404,7 @@ function _normalizeBoard(b) {
     b.order = {};
     validKeys.forEach(k => { b.order[k] = []; });
     const legacy = b.tiers || {};
-    SKILL_CATALOG.forEach(s => {
+    catalogForBoard.forEach(s => {
       const tk = String(legacy[s.id] ?? s.defTier ?? "0");
       const dest = validKeys.has(tk) ? tk : "0";
       b.order[dest].push(s.id);
@@ -1390,14 +1414,14 @@ function _normalizeBoard(b) {
     const seen = new Set();
     validKeys.forEach(k => {
       b.order[k] = b.order[k].filter(id => {
-        if (seen.has(id) || !SKILL_CATALOG.some(s => s.id === id)) return false;
+        if (seen.has(id) || !SKILL_CATALOG.some(s => s.id === id) || !inMode(id)) return false;
         seen.add(id);
         return true;
       });
     });
-    SKILL_CATALOG.forEach(s => {
+    catalogForBoard.forEach(s => {
       if (!seen.has(s.id)) {
-        const tk = String(b.tiers?.[s.id] ?? s.defTier ?? "0");
+        const tk = unseenToPool ? "0" : String(b.tiers?.[s.id] ?? s.defTier ?? "0");
         const dest = validKeys.has(tk) ? tk : "0";
         b.order[dest].push(s.id);
       }
@@ -1444,7 +1468,16 @@ function ensureSkillTiers() {
     "単体ボスへの総ダメージを伸ばすための魔物襲来向けTier表。",
     "短期決戦や対人・封印戦向けのスキル優先度。"
   ]);
+  if (!Array.isArray(skillTiers.presets)) {
+    const allIds = SKILL_CATALOG.map(s => s.id);
+    skillTiers.presets = [
+      { id: "raid", name: "基本",     skillIds: allIds.slice() },
+      { id: "boss", name: "魔物襲来", skillIds: allIds.slice() },
+      { id: "pvp",  name: "対人",     skillIds: allIds.slice() }
+    ];
+  }
   skillTiers.boards.forEach(b => {
+    if (b.modeId === undefined && skillTiers.presets.some(p => p.id === b.id)) b.modeId = b.id;
     if (legacyTitles[b.title]) b.title = legacyTitles[b.title];
     if (legacyDescs.has(b.desc)) b.desc = "";
     _normalizeBoard(b);
@@ -1457,6 +1490,7 @@ function ensureSkillTiers() {
 }
 
 function ensureMySkillTiers() {
+  ensureSkillTiers(); // モード別スキル構成（公式データ）を先に読み込む
   if (!mySkillTiers || typeof mySkillTiers !== "object" || !Array.isArray(mySkillTiers.boards) || !mySkillTiers.boards.length) {
     const local = safeJson(MY_SKILL_TIERS_STORAGE_KEY, null);
     if (local && Array.isArray(local.boards) && local.boards.length) {
@@ -1477,7 +1511,7 @@ function ensureMySkillTiers() {
       };
     }
   }
-  mySkillTiers.boards.forEach(_normalizeBoard);
+  mySkillTiers.boards.forEach(b => _normalizeBoard(b));
   if (!mySkillTierActiveBoardId || !mySkillTiers.boards.some(b => b.id === mySkillTierActiveBoardId)) {
     mySkillTierActiveBoardId = mySkillTiers.boards[0].id;
   }
@@ -1575,12 +1609,298 @@ function copyClanBoardToMyTier() {
     order: newOrder,
     notes: { ...(srcBoard.notes || {}) }
   };
+  if (srcBoard.modeId) nb.modeId = srcBoard.modeId;
+  if (Array.isArray(srcBoard.allowed)) nb.allowed = srcBoard.allowed.slice();
   _syncBoardLegacyTiers(nb);
   mySt.boards.push(nb);
   mySkillTierActiveBoardId = nb.id;
   skillTierScope = "sandbox";
   saveCurrentSkillTierScope();
   renderSkillTier();
+}
+
+/* --- 新しいTier表：どのモードの表を作るか選ぶ --- */
+function openNewSkillBoardModal() {
+  if (!canEditSkillTier()) return;
+  ensureSkillTiers();
+  const presets = getSkillPresets();
+  const root = document.getElementById("dynamicModalRoot");
+  const radios = presets.map((p, i) => `
+    <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
+      <input type="radio" name="newBoardMode" value="${esc(p.id)}" ${i === 0 ? "checked" : ""}>
+      <span class="font-bold text-[#231F1E]">${esc(p.name)}</span>
+      <span class="text-[10px] text-[#6E6762]">（${(p.skillIds || []).length}種のスキル）</span>
+    </label>`).join("");
+  root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3" onclick="this.remove()">
+    <div class="bg-white rounded-xl max-w-sm w-full border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
+      <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between">
+        <div class="text-sm font-bold text-[#231F1E]">新しいTier表を作る</div>
+        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
+        <div>
+          <label class="block text-[11px] font-bold text-[#6E6762] mb-1">Tier表のタイトル</label>
+          <input type="text" id="newBoardTitleInput" maxlength="60" placeholder="例: 月曜ボス用" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-2 bg-white">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-[#6E6762] mb-1">どのモードのTier表を作りますか？</label>
+          <div class="space-y-1.5">
+            ${radios}
+            <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
+              <input type="radio" name="newBoardMode" value="" ${presets.length ? "" : "checked"}>
+              <span class="font-bold text-[#231F1E]">すべてのスキル</span>
+              <span class="text-[10px] text-[#6E6762]">（モード指定なし）</span>
+            </label>
+          </div>
+          <p class="mt-1.5 text-[10px] text-[#6E6762] leading-relaxed">選んだモードで出てくるスキルだけが「その他・未配置」に並びます。</p>
+        </div>
+        <div class="flex gap-2 pt-2 border-t border-[#F0EAE0]">
+          <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-[#6E6762]">キャンセル</button>
+          <button type="button" onclick="executeNewSkillBoard()" class="flex-1 py-2 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white font-bold">作成</button>
+        </div>
+      </div>
+    </div></div>`;
+}
+
+function executeNewSkillBoard() {
+  if (!canEditSkillTier()) return;
+  const title = (document.getElementById("newBoardTitleInput")?.value || "").trim();
+  if (!title) { alert("タイトルを入力してください"); return; }
+  const modeId = (document.querySelector('input[name="newBoardMode"]:checked') || {}).value || "";
+  const preset = getSkillPresets().find(p => p.id === modeId);
+  const allowed = preset ? (preset.skillIds || []).slice() : null;
+  const rows = [
+    { key: "1", label: "SS", color: "#1E5A8C" },
+    { key: "2", label: "S",  color: "#E67E22" },
+    { key: "3", label: "A",  color: "#7D5BA6" },
+    { key: "4", label: "B",  color: "#2D9B56" },
+    { key: "5", label: "C",  color: "#2E86C1" }
+  ];
+  const poolIds = SKILL_CATALOG.filter(s => !allowed || allowed.includes(s.id)).map(s => s.id);
+  const order = { "1": [], "2": [], "3": [], "4": [], "5": [], "0": poolIds };
+  const nb = { id: (skillTierScope === "sandbox" ? "my_" : "tb_") + Date.now(), title, desc: "", updatedAt: getTodayDateStr(), rows, order, notes: {} };
+  if (preset) { nb.modeId = preset.id; nb.allowed = allowed; }
+  skillTierHideOther = false;
+  _syncBoardLegacyTiers(nb);
+  const st = getCurrentSkillStore();
+  st.boards.push(nb);
+  setActiveBoardId(nb.id);
+  saveCurrentSkillTierScope();
+  document.getElementById("dynamicModalRoot").innerHTML = "";
+  renderSkillTier();
+}
+
+/* --- 既存の表のモードを変更（出てくるスキルを入れ替える） --- */
+function openBoardModeModal() {
+  if (!canEditSkillTier()) return;
+  ensureSkillTiers();
+  const board = getActiveSkillBoard();
+  if (!board) return;
+  const presets = getSkillPresets();
+  const cur = getBoardModeLabel(board) ? board.modeId : "";
+  const radios = presets.map(p => `
+    <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
+      <input type="radio" name="boardModeRadio" value="${esc(p.id)}" ${cur === p.id ? "checked" : ""}>
+      <span class="font-bold text-[#231F1E]">${esc(p.name)}</span>
+      <span class="text-[10px] text-[#6E6762]">（${(p.skillIds || []).length}種のスキル）</span>
+    </label>`).join("");
+  const root = document.getElementById("dynamicModalRoot");
+  root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3" onclick="this.remove()">
+    <div class="bg-white rounded-xl max-w-sm w-full border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
+      <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between">
+        <div class="text-sm font-bold text-[#231F1E]">モード（出てくるスキル）を変更</div>
+        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">「${esc(board.title)}」に出てくるスキルを、選んだモードの構成に合わせます。モードに無いスキルは表から外れ、新しく加わるスキルは「その他・未配置」に追加されます。</p>
+        <div class="space-y-1.5">
+          ${radios}
+          <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
+            <input type="radio" name="boardModeRadio" value="" ${cur ? "" : "checked"}>
+            <span class="font-bold text-[#231F1E]">すべてのスキル</span>
+            <span class="text-[10px] text-[#6E6762]">（モード指定なし）</span>
+          </label>
+        </div>
+        <div class="flex gap-2 pt-2 border-t border-[#F0EAE0]">
+          <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-[#6E6762]">キャンセル</button>
+          <button type="button" onclick="executeBoardMode()" class="flex-1 py-2 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white font-bold">適用</button>
+        </div>
+      </div>
+    </div></div>`;
+}
+
+function executeBoardMode() {
+  if (!canEditSkillTier()) return;
+  const board = getActiveSkillBoard();
+  if (!board) return;
+  const modeId = (document.querySelector('input[name="boardModeRadio"]:checked') || {}).value || "";
+  const preset = getSkillPresets().find(p => p.id === modeId);
+  const allow = preset ? new Set(preset.skillIds || []) : null;
+  let placedOut = 0;
+  Object.entries(board.order || {}).forEach(([k, arr]) => {
+    if (k === "0") return;
+    (arr || []).forEach(id => { if (allow && !allow.has(id)) placedOut++; });
+  });
+  if (placedOut && !confirm(`配置済みのスキル${placedOut}個がこのモードに無いため、表から外れます。よろしいですか？`)) return;
+  if (preset) { board.modeId = preset.id; board.allowed = (preset.skillIds || []).slice(); }
+  else { delete board.modeId; delete board.allowed; }
+  _normalizeBoard(board, true);
+  _syncBoardLegacyTiers(board);
+  board.updatedAt = getTodayDateStr();
+  saveCurrentSkillTierScope();
+  document.getElementById("dynamicModalRoot").innerHTML = "";
+  renderSkillTier();
+}
+
+/* --- 管理者：モード別スキル設定（出てくるスキルの初期プリセット） --- */
+let _pw = null, _pwId = "", _pwSearch = "", _pwRarity = "ALL";
+function openSkillPresetAdminModal() {
+  if (!isAdminAuthenticated) return;
+  ensureSkillTiers();
+  _pw = getSkillPresets().map(p => ({ id: p.id, name: p.name, ids: new Set(p.skillIds || []) }));
+  _pwId = _pw[0] ? _pw[0].id : "";
+  _pwSearch = ""; _pwRarity = "ALL";
+  _renderPresetAdminModal();
+}
+function _pwCur() { return _pw ? _pw.find(p => p.id === _pwId) : null; }
+function _pwVisible() {
+  const q = _pwSearch.trim().toLowerCase();
+  return SKILL_CATALOG.filter(s => {
+    if (_pwRarity !== "ALL" && s.rarity !== _pwRarity) return false;
+    if (q) {
+      const d = getSkillDisplayName(s.id).toLowerCase();
+      if (!d.includes(q) && !s.name.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+}
+function _renderPresetAdminModal() {
+  const root = document.getElementById("dynamicModalRoot");
+  const cur = _pwCur();
+  root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl max-w-lg w-full border border-[#E5DED4] shadow-xl overflow-hidden flex flex-col" style="max-height:92vh;">
+      <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between shrink-0">
+        <div class="text-sm font-bold text-[#231F1E]">モード別スキル設定</div>
+        <button type="button" onclick="closeSkillPresetAdminModal()" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
+      </div>
+      <div class="p-3 space-y-2 text-xs border-b border-[#F0EAE0] shrink-0">
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">モードごとに「そのコンテンツで出てくる可能性があるスキル」を選びます。Tier表を作るときにモードを選ぶと、ここで選んだスキルだけが「その他・未配置」に並びます。</p>
+        <div class="flex items-center gap-1.5">
+          <select onchange="_pwId=this.value;_renderPresetAdminModal()" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
+            ${_pw.map(p => `<option value="${esc(p.id)}"${p.id === _pwId ? " selected" : ""}>${esc(p.name)}</option>`).join("")}
+          </select>
+          <button type="button" onclick="presetAdminAdd()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">＋追加</button>
+          ${cur ? `<button type="button" onclick="presetAdminRename()" class="shrink-0 px-2 py-1.5 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] text-[11px] font-bold">名前変更</button>
+          <button type="button" onclick="presetAdminDelete()" class="shrink-0 px-2 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-600 text-[11px] font-bold">削除</button>` : ""}
+        </div>
+        ${cur ? `
+        <div class="flex gap-1.5">
+          <input type="search" value="${esc(_pwSearch)}" oninput="_pwSearch=this.value;_renderPresetList()" placeholder="スキル名で検索..." autocomplete="off" class="flex-1 min-w-0 text-xs border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
+        </div>
+        <div class="grid grid-cols-5 gap-1">
+          ${["ALL", "レジェンド", "エピック", "レア", "上級"].map(r => `<button type="button" onclick="_pwRarity='${r}';_renderPresetAdminModal()" class="py-1 rounded text-[10px] font-bold ${_pwRarity === r ? "bg-[#231F1E] text-white" : "bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]"}">${r === "ALL" ? "すべて" : r}</button>`).join("")}
+        </div>
+        <div class="flex items-center justify-between">
+          <span id="pwCount" class="text-[11px] font-bold text-[#231F1E]"></span>
+          <span class="flex gap-1.5">
+            <button type="button" onclick="presetAdminBulk(true)" class="px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">表示中を全選択</button>
+            <button type="button" onclick="presetAdminBulk(false)" class="px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">表示中を全解除</button>
+          </span>
+        </div>` : `<div class="py-4 text-center text-[11px] text-[#8C8279]">モードがありません。「＋追加」で作成してください。</div>`}
+      </div>
+      <div id="pwList" class="overflow-y-auto flex-1 min-h-[120px]"></div>
+      <div class="flex gap-2 p-3 border-t border-[#F0EAE0] shrink-0">
+        <button type="button" onclick="closeSkillPresetAdminModal()" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-xs text-[#6E6762]">キャンセル</button>
+        <button type="button" onclick="presetAdminSave()" class="flex-1 py-2 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white font-bold text-xs">保存する</button>
+      </div>
+    </div></div>`;
+  _renderPresetList();
+}
+function _renderPresetList() {
+  const box = document.getElementById("pwList");
+  const cur = _pwCur();
+  if (!box || !cur) { if (box) box.innerHTML = ""; return; }
+  const vis = _pwVisible();
+  box.innerHTML = vis.length ? vis.map(s => {
+    const rs = SKILL_RARITY_STYLE[s.rarity] || { color: "#6E6762", bg: "#F3F6F9", border: "#E5DED4" };
+    const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
+    return `<label class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0] cursor-pointer hover:bg-[#F3F6F9]">
+      <input type="checkbox" ${cur.ids.has(s.id) ? "checked" : ""} onchange="presetAdminToggle('${s.id}', this.checked)">
+      <span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>
+      <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}</span>
+      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(s.rarity)}</span>
+    </label>`;
+  }).join("") : `<div class="py-8 text-center text-[11px] text-[#8C8279]">該当するスキルがありません</div>`;
+  _updatePresetCount();
+}
+function _updatePresetCount() {
+  const el = document.getElementById("pwCount");
+  const cur = _pwCur();
+  if (el && cur) el.textContent = `選択中 ${cur.ids.size} / ${SKILL_CATALOG.length}種`;
+}
+function presetAdminToggle(id, on) {
+  const cur = _pwCur();
+  if (!cur) return;
+  if (on) cur.ids.add(id); else cur.ids.delete(id);
+  _updatePresetCount();
+}
+function presetAdminBulk(on) {
+  const cur = _pwCur();
+  if (!cur) return;
+  _pwVisible().forEach(s => { if (on) cur.ids.add(s.id); else cur.ids.delete(s.id); });
+  _renderPresetList();
+}
+function presetAdminAdd() {
+  const name = prompt("新しいモード名（例: 月曜ボス）");
+  if (!name || !name.trim()) return;
+  const p = { id: "pr_" + Date.now(), name: name.trim(), ids: new Set(SKILL_CATALOG.map(s => s.id)) };
+  _pw.push(p);
+  _pwId = p.id;
+  _renderPresetAdminModal();
+}
+function presetAdminRename() {
+  const cur = _pwCur();
+  if (!cur) return;
+  const name = prompt("モード名", cur.name);
+  if (name === null || !name.trim()) return;
+  cur.name = name.trim();
+  _renderPresetAdminModal();
+}
+function presetAdminDelete() {
+  const cur = _pwCur();
+  if (!cur) return;
+  if (!confirm(`モード「${cur.name}」を削除しますか？\n（このモードで作った表は、今のスキル構成のまま残ります）`)) return;
+  _pw = _pw.filter(p => p.id !== cur.id);
+  _pwId = _pw[0] ? _pw[0].id : "";
+  _renderPresetAdminModal();
+}
+function closeSkillPresetAdminModal() {
+  _pw = null;
+  document.getElementById("dynamicModalRoot").innerHTML = "";
+}
+function presetAdminSave() {
+  if (!isAdminAuthenticated || !_pw) return;
+  const byId = new Map(_pw.map(p => [p.id, p]));
+  let placedOut = 0;
+  ensureSkillTiers().boards.forEach(b => {
+    const p = b.modeId ? byId.get(b.modeId) : null;
+    if (!p) return;
+    Object.entries(b.order || {}).forEach(([k, arr]) => {
+      if (k === "0") return;
+      (arr || []).forEach(id => { if (!p.ids.has(id)) placedOut++; });
+    });
+  });
+  if (placedOut && !confirm(`モードから外したスキルのうち、クラン公式の表に配置済みの${placedOut}個が表から外れます。よろしいですか？`)) return;
+  skillTiers.presets = _pw.map(p => ({
+    id: p.id,
+    name: p.name,
+    skillIds: SKILL_CATALOG.filter(s => p.ids.has(s.id)).map(s => s.id)
+  }));
+  ensureSkillTiers().boards.forEach(b => _normalizeBoard(b));
+  saveState();
+  closeSkillPresetAdminModal();
+  renderSkillTier();
+  alert("モード別スキル設定を保存しました！");
 }
 
 function getSkillCurrentTierKey(board, skillId) {
@@ -1890,6 +2210,7 @@ function renderSkillTier() {
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" onclick="skillTierDndMode=!skillTierDndMode;renderSkillTier()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold ${skillTierDndMode ? 'bg-[#1E5A8C] text-white shadow-sm' : 'bg-[#F3F6F9] text-[#231F1E] border border-[#D8CFC2]'}">${skillTierDndMode ? '✋ D&D移動中（解除）' : '✋ ドラッグ移動'}</button>
           <button type="button" onclick="addTierRow()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#F3F6F9] text-[#231F1E] border border-[#D8CFC2]">＋ 行を追加</button>
+          ${isAdminAuthenticated ? `<button type="button" onclick="openSkillPresetAdminModal()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#F3F6F9] text-[#231F1E] border border-[#D8CFC2]">⚙ モード設定</button>` : ''}
           ${isSandbox ? `<button type="button" onclick="openSaveMyTierModal()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#4E7A56] hover:bg-[#3F6546] text-white">💾 保存</button>` : ''}
         </div>
         <button type="button" onclick="openTierBoardToolsModal()" class="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#231F1E] text-white">表メニュー</button>
@@ -1922,6 +2243,7 @@ function renderSkillTier() {
         <button type="button" onclick="openSkillTierImageModal()" class="shrink-0 px-3 py-1.5 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white text-[11px] font-bold">画像出力</button>
       </div>
       ${board.desc ? `<p class="text-[11px] text-[#6E6762] leading-relaxed">${esc(board.desc)}</p>` : ''}
+      ${getBoardModeLabel(board) ? `<div class="text-[10px] font-bold text-[#6E6762]">モード: ${esc(getBoardModeLabel(board))}（${Object.values(board.order || {}).reduce((n, a) => n + (a ? a.length : 0), 0)}種のスキル）</div>` : ''}
 
       <div class="grid grid-cols-3 gap-1.5">
         <button type="button" onclick="skillTierCompactMode=!skillTierCompactMode;renderSkillTier()" class="py-1.5 px-1.5 rounded-md text-[11px] font-bold border truncate ${skillTierCompactMode ? 'bg-[#231F1E] text-white border-[#231F1E]' : 'bg-[#F3F6F9] text-[#231F1E] border-[#D8CFC2]'}">${skillTierCompactMode ? '✓ コンパクト' : 'コンパクト'}</button>
@@ -2158,6 +2480,7 @@ function openTierBoardToolsModal() {
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-4 space-y-2 text-xs">
+        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';openBoardModeModal()" class="w-full py-2 px-3 rounded-md border border-[#D8CFC2] bg-white font-bold text-left">モード（出てくるスキル）を変更</button>
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';openEditSkillBoardModal()" class="w-full py-2 px-3 rounded-md border border-[#D8CFC2] bg-white font-bold text-left">この表の名前・説明・並び順を編集</button>
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';createNewSkillBoard(false)" class="w-full py-2.5 px-3 rounded-md bg-[#1E5A8C] text-white font-bold text-left">＋ 白紙から新しいTier表を作る</button>
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';createNewSkillBoard(true)" class="w-full py-2 px-3 rounded-md border border-[#D8CFC2] bg-[#F3F6F9] font-bold text-left">現在の表を複製して新しく作る</button>
@@ -2262,7 +2585,8 @@ function resetCurrentBoardToPool() {
   const board = getActiveSkillBoard();
   if (!confirm(`「${board.title}」の全スキルを「その他・未配置」に戻して白紙状態にしますか？`)) return;
   board.rows.forEach(r => { board.order[r.key] = []; });
-  board.order["0"] = SKILL_CATALOG.map(s => s.id);
+  const _allowReset = _boardAllowedIds(board);
+  board.order["0"] = SKILL_CATALOG.filter(s => !_allowReset || _allowReset.has(s.id)).map(s => s.id);
   _syncBoardLegacyTiers(board);
   skillTierHideOther = false;
   board.updatedAt = getTodayDateStr();
@@ -2273,6 +2597,7 @@ function resetCurrentBoardToPool() {
 
 function createNewSkillBoard(copyCurrent) {
   if (!canEditSkillTier()) return;
+  if (!copyCurrent) { openNewSkillBoardModal(); return; }
   const title = prompt(copyCurrent ? "複製するTier表のタイトル" : "新しいTier表のタイトル（例: 月曜ボス用）");
   if (!title || !title.trim()) return;
   const st = getCurrentSkillStore();
@@ -2290,6 +2615,8 @@ function createNewSkillBoard(copyCurrent) {
       order: newOrder,
       notes: { ...(cur.notes || {}) }
     };
+    if (cur.modeId) nb.modeId = cur.modeId;
+    if (Array.isArray(cur.allowed)) nb.allowed = cur.allowed.slice();
   } else {
     const rows = [
       { key: "1", label: "SS", color: "#1E5A8C" },
