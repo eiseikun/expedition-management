@@ -1421,6 +1421,9 @@ function getBoardModeLabel(b) {
 }
 
 function _normalizeBoard(b, forcePool) {
+  // すべての表は必ずどれかのモードに属する（未設定・削除されたモードの表は先頭のモードへ）
+  const _ps = getSkillPresets();
+  if (_ps.length && (!b.modeId || !_ps.some(p => p.id === b.modeId))) b.modeId = _ps[0].id;
   const allow = _boardAllowedIds(b);
   if (allow && b.modeId) b.allowed = Array.from(allow);
   const inMode = id => !allow || allow.has(id);
@@ -1582,10 +1585,7 @@ function setTierModeId(id) { if (skillTierScope === "sandbox") mySkillTierModeId
 function getClanModeGroups(st) {
   const sandbox = skillTierScope === "sandbox";
   const presets = getSkillPresets();
-  const known = new Set(presets.map(p => p.id));
   const groups = presets.map(p => ({ id: p.id, name: p.name, boards: st.boards.filter(b => b.modeId === p.id) }));
-  const others = st.boards.filter(b => !b.modeId || !known.has(b.modeId));
-  if (others.length) groups.push({ id: NO_MODE_ID, name: "その他", boards: others });
   // 閲覧モード（クラン公式）では表が1枚もないモードは隠す。管理者とマイTier表は全モードを出す
   return (isAdminAuthenticated || sandbox) ? groups : groups.filter(g => g.boards.length);
 }
@@ -1691,7 +1691,7 @@ function copyClanBoardToMyTier() {
   _syncBoardLegacyTiers(nb);
   mySt.boards.push(nb);
   mySkillTierActiveBoardId = nb.id;
-  mySkillTierModeId = (nb.modeId && getSkillPresets().some(p => p.id === nb.modeId)) ? nb.modeId : NO_MODE_ID;
+  mySkillTierModeId = (nb.modeId && getSkillPresets().some(p => p.id === nb.modeId)) ? nb.modeId : ((getSkillPresets()[0] || {}).id || "");
   skillTierScope = "sandbox";
   saveCurrentSkillTierScope();
   renderSkillTier();
@@ -1705,10 +1705,9 @@ function openNewSkillBoardModal() {
   const root = document.getElementById("dynamicModalRoot");
   const defMode = resolveClanModeId(getClanModeGroups(getCurrentSkillStore()));
   const hasDef = presets.some(p => p.id === defMode);
-  const allDefault = !presets.length || (skillTierScope !== "sandbox" && !hasDef);
   const radios = presets.map((p, i) => `
     <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
-      <input type="radio" name="newBoardMode" value="${esc(p.id)}" ${(hasDef ? p.id === defMode : (skillTierScope === "sandbox" && i === 0)) ? "checked" : ""}>
+      <input type="radio" name="newBoardMode" value="${esc(p.id)}" ${(hasDef ? p.id === defMode : i === 0) ? "checked" : ""}>
       <span class="font-bold text-[#231F1E]">${esc(p.name)}</span>
       <span class="text-[10px] text-[#6E6762]">（${(p.skillIds || []).length}種のスキル）</span>
     </label>`).join("");
@@ -1727,11 +1726,6 @@ function openNewSkillBoardModal() {
           <label class="block text-[11px] font-bold text-[#6E6762] mb-1">どのモードのTier表を作りますか？</label>
           <div class="space-y-1.5">
             ${radios}
-            <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
-              <input type="radio" name="newBoardMode" value="" ${allDefault ? "checked" : ""}>
-              <span class="font-bold text-[#231F1E]">すべてのスキル</span>
-              <span class="text-[10px] text-[#6E6762]">（モード指定なし）</span>
-            </label>
           </div>
           <p class="mt-1.5 text-[10px] text-[#6E6762] leading-relaxed">選んだモードで出てくるスキルだけが「その他・未配置」に並びます。</p>
         </div>
@@ -1749,6 +1743,7 @@ function executeNewSkillBoard() {
   if (!title) { alert("タイトルを入力してください"); return; }
   const modeId = (document.querySelector('input[name="newBoardMode"]:checked') || {}).value || "";
   const preset = getSkillPresets().find(p => p.id === modeId);
+  if (!preset) { alert("モードを選んでください（モードが無い場合は、管理者が「⚙ モード管理」で作成します）"); return; }
   const allowed = preset ? (preset.skillIds || []).slice() : null;
   const rows = [
     { key: "1", label: "SS", color: "#1E5A8C" },
@@ -1766,7 +1761,7 @@ function executeNewSkillBoard() {
   const st = getCurrentSkillStore();
   st.boards.push(nb);
   setActiveBoardId(nb.id);
-  setTierModeId(preset ? preset.id : NO_MODE_ID);
+  setTierModeId(preset.id);
   saveCurrentSkillTierScope();
   document.getElementById("dynamicModalRoot").innerHTML = "";
   renderSkillTier();
@@ -1794,14 +1789,9 @@ function openBoardModeModal() {
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-4 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
-        <p class="text-[11px] text-[#6E6762] leading-relaxed">「${esc(board.title)}」に出てくるスキルを、選んだモードの構成に合わせます。モードに無いスキルは表から外れ、新しく加わるスキルは「その他・未配置」に追加されます。</p>
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">「${esc(board.title)}」の所属モードを変え、出てくるスキルを、選んだモードの構成に合わせます。モードに無いスキルは表から外れ、新しく加わるスキルは「その他・未配置」に追加されます。</p>
         <div class="space-y-1.5">
           ${radios}
-          <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
-            <input type="radio" name="boardModeRadio" value="" ${cur ? "" : "checked"}>
-            <span class="font-bold text-[#231F1E]">すべてのスキル</span>
-            <span class="text-[10px] text-[#6E6762]">（モード指定なし）</span>
-          </label>
         </div>
         <div class="flex gap-2 pt-2 border-t border-[#F0EAE0]">
           <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-[#6E6762]">キャンセル</button>
@@ -1817,6 +1807,7 @@ function executeBoardMode() {
   if (!board) return;
   const modeId = (document.querySelector('input[name="boardModeRadio"]:checked') || {}).value || "";
   const preset = getSkillPresets().find(p => p.id === modeId);
+  if (!preset) { alert("モードを選んでください"); return; }
   const allow = preset ? new Set(preset.skillIds || []) : null;
   let placedOut = 0;
   Object.entries(board.order || {}).forEach(([k, arr]) => {
@@ -1829,7 +1820,7 @@ function executeBoardMode() {
   _normalizeBoard(board, true);
   _syncBoardLegacyTiers(board);
   board.updatedAt = getTodayDateStr();
-  setTierModeId(preset ? preset.id : NO_MODE_ID);
+  setTierModeId(preset.id);
   saveCurrentSkillTierScope();
   document.getElementById("dynamicModalRoot").innerHTML = "";
   renderSkillTier();
@@ -1845,7 +1836,7 @@ function openSkillMasterModal() {
 }
 function _smVisible() {
   const q = _smSearch.trim().toLowerCase();
-  return SKILL_CATALOG.filter(s => {
+  return _skillsByRarity(SKILL_CATALOG).filter(s => {
     if (_smRarity !== "ALL" && getSkillRarity(s.id) !== _smRarity) return false;
     if (q) {
       const d = getSkillDisplayName(s.id).toLowerCase();
@@ -1869,6 +1860,7 @@ function _renderSkillMasterModal() {
           ${["ALL", ...SKILL_RARITIES].map(r => `<button type="button" onclick="_smRarity='${r}';_renderSkillMasterModal()" class="py-1 rounded text-[10px] font-bold ${_smRarity === r ? "bg-[#231F1E] text-white" : "bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]"}">${r === "ALL" ? "すべて" : r}</button>`).join("")}
         </div>
         <div id="smCount" class="text-[11px] font-bold text-[#231F1E]"></div>
+        <div class="text-[10px] text-[#8C8279]">品質順（レジェンド → エピック → レア → グレート）で表示しています。</div>
       </div>
       <div id="smList" class="overflow-y-auto flex-1 min-h-[120px]"></div>
       <div class="p-3 border-t border-[#F0EAE0] shrink-0">
@@ -1938,9 +1930,13 @@ function openSkillPresetAdminModal() {
   _renderPresetAdminModal();
 }
 function _pwCur() { return _pw ? (_pw.find(p => p.id === _pwId) || null) : null; }
+function _skillsByRarity(list) {
+  const rank = id => { const i = SKILL_RARITIES.indexOf(getSkillRarity(id)); return i < 0 ? 99 : i; };
+  return list.map((s, i) => ({ s, i })).sort((a, b) => (rank(a.s.id) - rank(b.s.id)) || (a.i - b.i)).map(x => x.s);
+}
 function _pwVisible() {
   const q = _pwSearch.trim().toLowerCase();
-  return SKILL_CATALOG.filter(s => {
+  return _skillsByRarity(SKILL_CATALOG).filter(s => {
     if (_pwRarity !== "ALL" && getSkillRarity(s.id) !== _pwRarity) return false;
     if (q) {
       const d = getSkillDisplayName(s.id).toLowerCase();
@@ -2045,8 +2041,10 @@ function presetAdminRename() {
 function presetAdminDelete() {
   const cur = _pwCur();
   if (!cur) return;
+  if (_pw.length <= 1) { alert("モードは最低1つ必要です。削除する前に、別のモードを追加してください。"); return; }
   const nBoards = ensureSkillTiers().boards.filter(b => b.modeId === cur.id).length;
-  if (!confirm(`モード「${cur.name}」を削除しますか？` + (nBoards ? `\n（このモードのTier表${nBoards}枚は削除されず、「その他」へ移動します）` : ''))) return;
+  const target = _pw.find(p => p.id !== cur.id);
+  if (!confirm(`モード「${cur.name}」を削除しますか？` + (nBoards ? `\n（このモードのTier表${nBoards}枚は削除されず、「${target.name}」へ移動します）` : ''))) return;
   _pw = _pw.filter(p => p.id !== cur.id);
   _pwId = _pw[0] ? _pw[0].id : "";
   _renderPresetAdminModal();
