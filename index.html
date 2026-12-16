@@ -1395,6 +1395,68 @@ function isSkillCustomized(skillId) {
   return !!((st.customNames && st.customNames[skillId]) || (st.customRarity && st.customRarity[skillId]));
 }
 
+/* --- 追加スキル（管理者が画像をアップロードして追加したスキル）---
+   skillTiers.customSkills = [{ id, name, rarity, img(dataURL) }] に保存し、SKILL_CATALOG へ合流させる */
+let _customSkillSig = "";
+function syncCustomSkills() {
+  const list = (typeof skillTiers !== "undefined" && skillTiers && Array.isArray(skillTiers.customSkills)) ? skillTiers.customSkills : [];
+  const valid = list.filter(c => c && c.id && c.name && c.img);
+  const sig = valid.map(c => c.id + "|" + c.name + "|" + c.rarity + "|" + c.img.length).join(",");
+  if (sig === _customSkillSig) return;
+  _customSkillSig = sig;
+  for (let i = SKILL_CATALOG.length - 1; i >= 0; i--) if (SKILL_CATALOG[i].custom) SKILL_CATALOG.splice(i, 1);
+  valid.forEach(c => SKILL_CATALOG.push({
+    id: c.id, name: c.name, rarity: SKILL_RARITIES.includes(c.rarity) ? c.rarity : "レア",
+    defTier: "0", idx: -1, img: c.img, custom: true
+  }));
+}
+// アイコンの背景スタイル（元のスキル＝スプライト画像／追加スキル＝アップロード画像）
+function skillBgStyle(s, tile) {
+  if (s && s.img) return `background-image:url('${s.img}');background-size:cover;background-position:center;background-color:#fff;`;
+  const bgX = -(s.idx % 10) * tile, bgY = -Math.floor(s.idx / 10) * tile;
+  return `background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;`;
+}
+// 画像出力（canvas）用
+const _customImgCache = {};
+async function _preloadCustomSkillImgs() {
+  await Promise.all(SKILL_CATALOG.filter(s => s.img).map(s => {
+    if (_customImgCache[s.id] && _customImgCache[s.id].src === s.img) return null;
+    return new Promise(res => { const im = new Image(); im.onload = () => { _customImgCache[s.id] = im; res(); }; im.onerror = () => res(); im.src = s.img; });
+  }));
+}
+function _drawSkillIconCanvas(ctx, spriteImg, s, dx, dy, size) {
+  if (s.img) {
+    const im = _customImgCache[s.id];
+    if (im) ctx.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, dx, dy, size, size);
+    return;
+  }
+  ctx.drawImage(spriteImg, (s.idx % 10) * 56, Math.floor(s.idx / 10) * 56, 56, 56, dx, dy, size, size);
+}
+// アップロード画像を正方形に切り出して112pxに縮小（保存サイズを小さくする）
+function _fileToSkillIcon(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type)) { reject(new Error("画像ファイルを選んでください")); return; }
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const N = 112, c = document.createElement("canvas");
+        c.width = c.height = N;
+        const x = c.getContext("2d");
+        const m = Math.min(im.naturalWidth, im.naturalHeight);
+        x.imageSmoothingQuality = "high";
+        x.drawImage(im, (im.naturalWidth - m) / 2, (im.naturalHeight - m) / 2, m, m, 0, 0, N, N);
+        let d = c.toDataURL("image/webp", 0.88);
+        if (!d.startsWith("data:image/webp")) d = c.toDataURL("image/png");
+        URL.revokeObjectURL(url);
+        resolve(d);
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error("画像を読み込めませんでした")); };
+    im.src = url;
+  });
+}
+
 function getSkillDisplayName(skillId) {
   const st = ensureSkillTiers();
   const custom = st.customNames && st.customNames[skillId];
@@ -1493,6 +1555,7 @@ function ensureSkillTiers() {
     }
   }
   // 旧デフォルト表記が残っていた場合はシンプル表記に自動整理
+  syncCustomSkills();
   const legacyTitles = {
     "基本Tier（Archero 2 Hub基準）": "基本",
     "魔物襲来（ボス火力特化）": "魔物襲来",
@@ -1833,7 +1896,7 @@ let _smSearch = "", _smRarity = "ALL", _smEdit = "";
 function openSkillMasterModal() {
   if (!isAdminAuthenticated) return;
   ensureSkillTiers();
-  _smSearch = ""; _smRarity = "ALL"; _smEdit = "";
+  _smSearch = ""; _smRarity = "ALL"; _smEdit = ""; _smAdd = null;
   _renderSkillMasterModal();
 }
 function _smVisible() {
@@ -1856,7 +1919,9 @@ function _renderSkillMasterModal() {
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';renderSkillTier()" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
       </div>
       <div class="p-3 space-y-2 text-xs border-b border-[#F0EAE0] shrink-0">
-        <p class="text-[11px] text-[#6E6762] leading-relaxed">スキル自体の名前と品質（レア度）を直せます。全モード・全Tier表・マイTier表に共通で反映され、変更はすぐ保存されます。※モードごとに出てくるスキルの設定は「⚙ モード管理」で行います。</p>
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">スキル自体の名前と品質（レア度）を直せます。画像をアップロードして新しいスキルも追加できます。全モード・全Tier表・マイTier表に共通で反映され、変更はすぐ保存されます。※モードごとに出てくるスキルの設定は「⚙ モード管理」で行います。</p>
+        <button type="button" onclick="smAddOpen()" class="w-full py-1.5 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white text-[11px] font-bold">＋ 新しいスキルを追加（画像アップロード）</button>
+        <div id="smAddBox"></div>
         <input type="search" value="${esc(_smSearch)}" oninput="_smSearch=this.value;_renderSkillMasterList()" placeholder="スキル名で検索..." autocomplete="off" class="w-full text-xs border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
         <div class="grid grid-cols-5 gap-1">
           ${["ALL", ...SKILL_RARITIES].map(r => `<button type="button" onclick="_smRarity='${r}';_renderSkillMasterModal()" class="py-1 rounded text-[10px] font-bold ${_smRarity === r ? "bg-[#231F1E] text-white" : "bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]"}">${r === "ALL" ? "すべて" : r}</button>`).join("")}
@@ -1881,26 +1946,28 @@ function _renderSkillMasterList() {
     const rar = getSkillRarity(s.id);
     const rs = SKILL_RARITY_STYLE[rar] || { color: "#6E6762", bg: "#F3F6F9", border: "#E5DED4" };
     const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
-    const sprite = `<span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>`;
+    const sprite = `<span class="skill-sprite-sm shrink-0" style="${skillBgStyle(s, 42)}margin:0;"></span>`;
     if (_smEdit === s.id) {
       return `<div class="px-3 py-2 border-b border-[#F0EAE0] bg-[#F9FBFD] space-y-1.5">
-        <div class="flex items-center gap-2.5">${sprite}<span class="text-[10px] text-[#8C8279]">初期値: ${esc(s.name)}／${esc(s.rarity)}</span></div>
+        <div class="flex items-center gap-2.5">${sprite}<span class="text-[10px] text-[#8C8279]">${s.custom ? "追加したスキル" : `初期値: ${esc(s.name)}／${esc(s.rarity)}`}</span></div>
         <div class="flex gap-1.5">
           <input type="text" id="smName" value="${esc(getSkillDisplayName(s.id))}" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
           <select id="smRarityInput" class="shrink-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2 py-1.5 bg-white">
             ${SKILL_RARITIES.map(r => `<option value="${r}"${r === rar ? " selected" : ""}>${r}</option>`).join("")}
           </select>
         </div>
+        ${s.custom ? `<div class="flex items-center gap-1.5"><span class="shrink-0 text-[10px] font-bold text-[#6E6762]">画像を変更</span><input type="file" accept="image/*" onchange="smChangeImage('${s.id}', this)" class="min-w-0 flex-1 text-[10px]"></div>` : ""}
         <div class="flex gap-1.5">
           <button type="button" onclick="smSave('${s.id}')" class="flex-1 py-1.5 rounded-md bg-[#1E5A8C] text-white text-[11px] font-bold">保存</button>
           <button type="button" onclick="_smEdit='';_renderSkillMasterList()" class="flex-1 py-1.5 rounded-md border border-[#D8CFC2] text-[11px] font-bold text-[#6E6762]">取消</button>
           ${isSkillCustomized(s.id) ? `<button type="button" onclick="smReset('${s.id}')" class="shrink-0 px-2.5 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-600 text-[11px] font-bold">初期値に戻す</button>` : ""}
+          ${s.custom ? `<button type="button" onclick="smDeleteCustom('${s.id}')" class="shrink-0 px-2.5 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-600 text-[11px] font-bold">削除</button>` : ""}
         </div>
       </div>`;
     }
     return `<div class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0]">
       ${sprite}
-      <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}${isSkillCustomized(s.id) ? ' <span class="text-[9px] text-[#1E5A8C]">（変更済み）</span>' : ""}</span>
+      <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}${s.custom ? ' <span class="text-[9px] text-[#236B43]">（追加）</span>' : ""}${isSkillCustomized(s.id) ? ' <span class="text-[9px] text-[#1E5A8C]">（変更済み）</span>' : ""}</span>
       <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(rar)}</span>
       <button type="button" onclick="_smEdit='${s.id}';_renderSkillMasterList()" class="shrink-0 px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">編集</button>
     </div>`;
@@ -1913,6 +1980,129 @@ function smSave(id) {
   _smEdit = "";
   _renderSkillMasterList();
 }
+/* --- 追加スキル：新規追加フォーム／画像変更／削除 --- */
+let _smAdd = null;
+function smAddOpen() {
+  if (!isAdminAuthenticated) return;
+  const ps = getSkillPresets();
+  _smAdd = { name: "", rarity: "レア", img: "", modes: new Set(ps.map(p => p.id)) };
+  _renderSmAddBox();
+}
+function smAddCancel() { _smAdd = null; _renderSmAddBox(); }
+function _renderSmAddBox() {
+  const box = document.getElementById("smAddBox");
+  if (!box) return;
+  if (!_smAdd) { box.innerHTML = ""; return; }
+  const ps = getSkillPresets();
+  box.innerHTML = `<div class="p-2.5 rounded-md border border-[#CBDDF5] bg-[#F2F8FC] space-y-2">
+    <div class="text-[11px] font-bold text-[#231F1E]">新しいスキルを追加</div>
+    <div class="flex items-center gap-2.5">
+      <div id="smAddPreview" class="skill-sprite shrink-0 border border-dashed border-[#D8CFC2] bg-white flex items-center justify-center text-[9px] font-bold text-[#8C8279]" style="margin:0;">画像</div>
+      <input type="file" accept="image/*" onchange="smAddPickImage(this)" class="min-w-0 flex-1 text-[11px]">
+    </div>
+    <div class="text-[10px] text-[#8C8279]">正方形に切り出して表示します（画像の中央部分が使われます）。</div>
+    <div class="flex gap-1.5">
+      <input type="text" value="${esc(_smAdd.name)}" oninput="_smAdd.name=this.value" maxlength="30" placeholder="スキル名" class="flex-1 min-w-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-1.5 bg-white">
+      <select onchange="_smAdd.rarity=this.value" class="shrink-0 text-xs font-bold border border-[#D8CFC2] rounded-md px-2 py-1.5 bg-white">
+        ${SKILL_RARITIES.map(r => `<option value="${r}"${r === _smAdd.rarity ? " selected" : ""}>${r}</option>`).join("")}
+      </select>
+    </div>
+    ${ps.length ? `<div>
+      <div class="text-[10px] font-bold text-[#6E6762] mb-1">出てくるモード（あとで「⚙ モード管理」でも変更できます）</div>
+      <div class="flex flex-wrap gap-x-3 gap-y-1">
+        ${ps.map(p => `<label class="flex items-center gap-1 text-[11px] font-bold text-[#231F1E]"><input type="checkbox" ${_smAdd.modes.has(p.id) ? "checked" : ""} onchange="smAddToggleMode('${esc(p.id)}', this.checked)">${esc(p.name)}</label>`).join("")}
+      </div>
+    </div>` : ""}
+    <div class="flex gap-1.5">
+      <button type="button" onclick="smAddSubmit()" class="flex-1 py-1.5 rounded-md bg-[#1E5A8C] text-white text-[11px] font-bold">追加する</button>
+      <button type="button" onclick="smAddCancel()" class="flex-1 py-1.5 rounded-md border border-[#D8CFC2] text-[11px] font-bold text-[#6E6762]">取消</button>
+    </div>
+  </div>`;
+  if (_smAdd.img) _smAddShowPreview();
+}
+function _smAddShowPreview() {
+  const pv = document.getElementById("smAddPreview");
+  if (!pv || !_smAdd || !_smAdd.img) return;
+  pv.textContent = "";
+  pv.style.cssText = `margin:0;${skillBgStyle({ img: _smAdd.img }, 48)}`;
+}
+function smAddToggleMode(id, on) {
+  if (!_smAdd) return;
+  if (on) _smAdd.modes.add(id); else _smAdd.modes.delete(id);
+}
+async function smAddPickImage(input) {
+  const f = input.files && input.files[0];
+  if (!f || !_smAdd) return;
+  try {
+    _smAdd.img = await _fileToSkillIcon(f);
+    _smAddShowPreview();
+  } catch (e) {
+    input.value = "";
+    alert(e && e.message ? e.message : "画像を読み込めませんでした");
+  }
+}
+function smAddSubmit() {
+  if (!isAdminAuthenticated || !_smAdd) return;
+  const name = (_smAdd.name || "").trim();
+  if (!_smAdd.img) { alert("スキルの画像を選んでください。"); return; }
+  if (!name) { alert("スキル名を入力してください。"); return; }
+  if (SKILL_CATALOG.some(s => getSkillDisplayName(s.id) === name) && !confirm(`「${name}」という名前のスキルは既にあります。それでも追加しますか？`)) return;
+  const st = ensureSkillTiers();
+  if (!Array.isArray(st.customSkills)) st.customSkills = [];
+  const id = "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  st.customSkills.push({ id, name, rarity: _smAdd.rarity, img: _smAdd.img });
+  syncCustomSkills();
+  getSkillPresets().forEach(p => {
+    if (!_smAdd.modes.has(p.id)) return;
+    if (!Array.isArray(p.skillIds)) p.skillIds = [];
+    if (!p.skillIds.includes(id)) p.skillIds.push(id);
+  });
+  st.boards.forEach(b => _normalizeBoard(b));
+  saveState();
+  _smAdd = null;
+  _renderSkillMasterList();
+  _renderSmAddBox();
+  const box = document.getElementById("smList");
+  if (box) box.scrollTop = box.scrollHeight;
+  alert(`スキル「${name}」を追加しました。「その他・未配置」に入っているので、Tier表で配置してください。`);
+}
+async function smChangeImage(id, input) {
+  if (!isAdminAuthenticated) return;
+  const f = input.files && input.files[0];
+  if (!f) return;
+  try {
+    const img = await _fileToSkillIcon(f);
+    const st = ensureSkillTiers();
+    const c = (st.customSkills || []).find(x => x.id === id);
+    if (!c) return;
+    c.img = img;
+    _customSkillSig = "";
+    syncCustomSkills();
+    saveState();
+    _renderSkillMasterList();
+  } catch (e) {
+    input.value = "";
+    alert(e && e.message ? e.message : "画像を読み込めませんでした");
+  }
+}
+function smDeleteCustom(id) {
+  if (!isAdminAuthenticated) return;
+  const st = ensureSkillTiers();
+  const c = (st.customSkills || []).find(x => x.id === id);
+  if (!c) return;
+  if (!confirm(`追加したスキル「${getSkillDisplayName(id)}」を削除しますか？\n（すべてのモード・Tier表から外れます。元には戻せません）`)) return;
+  st.customSkills = st.customSkills.filter(x => x.id !== id);
+  delete st.customNames[id];
+  delete st.customRarity[id];
+  (st.presets || []).forEach(p => { if (Array.isArray(p.skillIds)) p.skillIds = p.skillIds.filter(x => x !== id); });
+  st.boards.forEach(b => { if (b.notes) delete b.notes[id]; });
+  syncCustomSkills();
+  st.boards.forEach(b => { _normalizeBoard(b); _syncBoardLegacyTiers(b); });
+  saveState();
+  _smEdit = "";
+  _renderSkillMasterList();
+}
+
 function smReset(id) {
   if (!isAdminAuthenticated) return;
   resetSkillMaster(id);
@@ -2007,7 +2197,7 @@ function _renderPresetList() {
     const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
     return divider + `<label class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0] cursor-pointer hover:bg-[#F3F6F9]">
       <input type="checkbox" ${cur.ids.has(s.id) ? "checked" : ""} onchange="presetAdminToggle('${s.id}', this.checked)">
-      <span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>
+      <span class="skill-sprite-sm shrink-0" style="${skillBgStyle(s, 42)}margin:0;"></span>
       <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}</span>
       <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(rar)}</span>
     </label>`;
@@ -2193,7 +2383,7 @@ function onSkillTouchStart(e, skillId) {
   const ghost = document.createElement("div");
   const bgX = -(s.idx % 10) * 48, bgY = -Math.floor(s.idx / 10) * 48;
   ghost.style.cssText = `position:fixed;z-index:9999;pointer-events:none;width:54px;height:54px;border-radius:11px;border:2px solid #1E5A8C;background:#fff;box-shadow:0 8px 20px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;transform:translate(-50%,-50%) scale(1.08);left:${t.clientX}px;top:${t.clientY}px;`;
-  ghost.innerHTML = `<span class="skill-sprite" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;"></span>`;
+  ghost.innerHTML = `<span class="skill-sprite" style="${skillBgStyle(s, 48)}"></span>`;
   document.body.appendChild(ghost);
 
   _touchDragState = { skillId, ghost, startX: t.clientX, startY: t.clientY, moved: false };
@@ -2328,13 +2518,13 @@ function renderSkillTier() {
 
     if (isCompact) {
       return `<button type="button" data-skill-chip="${s.id}" data-tier-key="${esc(tierKey)}" ${dragAttrs} onclick="openSkillDetailModal('${s.id}')" title="${esc(dispName)}（${esc(getSkillRarity(s.id))}）" class="skill-chip relative p-0.5 rounded-lg hover:bg-[#F3F6F9] focus:outline-none transition">
-        <span class="skill-sprite-sm" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;"></span>
+        <span class="skill-sprite-sm" style="${skillBgStyle(s, tilePx)}"></span>
         ${hasNote ? '<span class="absolute top-0 right-0 w-3 h-3 rounded-full bg-[#1E5A8C] text-white text-[8px] font-bold flex items-center justify-center border border-white">!</span>' : ''}
       </button>`;
     }
     return `<button type="button" data-skill-chip="${s.id}" data-tier-key="${esc(tierKey)}" ${dragAttrs} onclick="openSkillDetailModal('${s.id}')" class="skill-chip w-[62px] flex flex-col items-center text-center p-0.5 rounded-lg hover:bg-[#F3F6F9] focus:outline-none relative transition">
       <div class="relative">
-        <span class="skill-sprite" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;"></span>
+        <span class="skill-sprite" style="${skillBgStyle(s, tilePx)}"></span>
         ${hasNote ? '<span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#1E5A8C] text-white text-[8px] font-bold flex items-center justify-center border border-white">!</span>' : ''}
       </div>
       <span class="mt-0.5 text-[9px] font-bold text-[#231F1E] leading-tight line-clamp-2 w-full break-words">${esc(dispName)}</span>
@@ -2412,7 +2602,7 @@ function renderSkillTier() {
             const rs = SKILL_RARITY_STYLE[getSkillRarity(s.id)] || SKILL_RARITY_STYLE["レア"];
             const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
             return `<button type="button" onclick="openSkillDetailModal('${s.id}')" class="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-[#F3F6F9] transition">
-              <span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>
+              <span class="skill-sprite-sm shrink-0" style="${skillBgStyle(s, 42)}margin:0;"></span>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="px-1.5 py-0.5 rounded text-[9px] font-bold text-white leading-none" style="background:${esc(row.color)};">${esc(row.label)}</span>
@@ -2511,7 +2701,7 @@ function openSkillDetailModal(skillId) {
     <div class="bg-white rounded-xl max-w-sm w-full border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
       <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="skill-sprite shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>
+          <span class="skill-sprite shrink-0" style="${skillBgStyle(s, 48)}margin:0;"></span>
           <div class="min-w-0">
             <div class="font-bold text-sm text-[#231F1E] truncate">${esc(dispName)}</div>
             <div class="flex items-center gap-1.5 mt-0.5">
@@ -2968,6 +3158,7 @@ function _cvWrapText(ctx, text, maxW, maxLines) {
 
 async function renderSkillTierCanvasDataUrl(board, optCompact, optHideOther, optShowNotes) {
   const spriteImg = await _getSkillSpriteImg();
+  await _preloadCustomSkillImgs();
   const F = "'Noto Sans JP', sans-serif";
   const W = 1280, PAD_X = 28, LABEL_W = 122;
   const COLS = optCompact ? 13 : 9;
@@ -3077,7 +3268,7 @@ async function renderSkillTierCanvasDataUrl(board, optCompact, optHideOther, opt
       ctx.save();
       _cvRoundRect(ctx, dx, iy, ICO_SIZE, ICO_SIZE, 10);
       ctx.clip();
-      ctx.drawImage(spriteImg, sx, sy, 56, 56, dx, iy, ICO_SIZE, ICO_SIZE);
+      _drawSkillIconCanvas(ctx, spriteImg, s, dx, iy, ICO_SIZE);
       ctx.restore();
 
       const hasNote = !!(board.notes && String(board.notes[s.id] || "").trim());
@@ -3131,7 +3322,7 @@ async function renderSkillTierCanvasDataUrl(board, optCompact, optHideOther, opt
       ctx.save();
       _cvRoundRect(ctx, ix, iy, NOTE_ICO, NOTE_ICO, 8);
       ctx.clip();
-      ctx.drawImage(spriteImg, sx, sy, 56, 56, ix, iy, NOTE_ICO, NOTE_ICO);
+      _drawSkillIconCanvas(ctx, spriteImg, it.s, ix, iy, NOTE_ICO);
       ctx.restore();
 
       const tx = ix + NOTE_ICO + 12;
