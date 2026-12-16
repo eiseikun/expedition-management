@@ -314,6 +314,10 @@
     background:var(--bg-panel2);border:1px solid var(--border);color:var(--text-dim);}
   .mi-former-chip button{border:none;background:transparent;color:var(--text-faint);cursor:pointer;font-size:13px;line-height:1;padding:2px 6px;border-radius:999px;}
   .mi-former-chip button:hover{color:var(--down);background:rgba(224,85,90,.12);}
+  .mi-former-chip .mi-former-kind{font-size:10px;font-weight:700;padding:1px 7px;border:1px solid var(--border);color:var(--text-dim);}
+  .mi-former-chip .mi-former-kind:hover{color:var(--gold);background:rgba(30,90,140,.08);}
+  .mi-former-chip.mi-former-alias{border-style:dashed;opacity:.8;}
+  .mi-former-chip.mi-former-alias .mi-former-kind{color:var(--text-faint);}
 
   .mi-bulk-row{display:grid;grid-template-columns:1fr 120px;gap:10px;align-items:center;padding:6px 0;}
   .mi-bulk-name{font-size:13px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -3797,7 +3801,7 @@ window.addEventListener("DOMContentLoaded", () => {
   const WEEKDAYS = ['月','火','水','木','金','土','日'];
   const BOSS_MAP = {'月':'墓守り','火':'ファイアドラゴン','水':'バルログ','木':'メデューサ','金':'ストーンマン','土':'一つ目の魔道士','日':'鎌の魔道士'};
   const LINE_COLORS = ['#1E7F70','#C9961A','#D0454A','#6F5FD0','#3E9F58','#D17A2E','#2F7FC0','#A89B1E'];
-  const DEFAULT_SETTINGS = {clanName:'', members:[], clans:[], homeClan:'', visibility:{}, nameHistory:{internal:{}, cross:{}}, ownerMemberName:'えいせい'};
+  const DEFAULT_SETTINGS = {clanName:'', members:[], clans:[], homeClan:'', visibility:{}, nameHistory:{internal:{}, cross:{}}, nameAliasOnly:{internal:{}, cross:{}}, ownerMemberName:'えいせい'};
   const UNRANKED_MIN = 16; // 通常は15位までしか記録しないため、ランク外は16位として扱う（Tを超えた16位以降が記録されている日は、その次点まで繰り下げる）
   const PRESET_CLAN_ORDER = ['魔導特務隊','最狂会','IgnisFloris','ポケポケ会','PopoWarren','やまだ家','ねこ海賊団','たまねぎ班','アチャ伝','天狼の戦弓団','猫の旅'];
 
@@ -4054,6 +4058,27 @@ window.addEventListener("DOMContentLoaded", () => {
   function getFormerNames(scope, name){
     const h = settings.nameHistory && settings.nameHistory[scope];
     return (h && Array.isArray(h[name])) ? h[name] : [];
+  }
+  // 「寄せ用」の旧名＝名前を寄せるためにわざと登録した似た名前。
+  // 読み替え（resolveName）には使うが、履歴モーダルの「旧：」表示には出さない。
+  // settings.nameAliasOnly[scope][現在の名前] = [寄せ用の旧名, ...]（nameHistoryの部分集合）
+  function getAliasOnlyNames(scope, name){
+    const h = settings.nameAliasOnly && settings.nameAliasOnly[scope];
+    return (h && Array.isArray(h[name])) ? h[name] : [];
+  }
+  function isAliasOnlyName(scope, cur, former){
+    return getAliasOnlyNames(scope, cur).includes(former);
+  }
+  function getRealFormerNames(scope, name){
+    const alias = getAliasOnlyNames(scope, name);
+    return getFormerNames(scope, name).filter(n=>!alias.includes(n));
+  }
+  function setAliasOnlyNames(scope, cur, list){
+    if(!settings.nameAliasOnly) settings.nameAliasOnly = {internal:{}, cross:{}};
+    if(!settings.nameAliasOnly[scope]) settings.nameAliasOnly[scope] = {};
+    const uniq = [...new Set(list)];
+    if(uniq.length) settings.nameAliasOnly[scope][cur] = uniq;
+    else delete settings.nameAliasOnly[scope][cur];
   }
   function resolveName(scope, name){
     const n = String(name==null ? '' : name).trim();
@@ -4858,7 +4883,7 @@ window.addEventListener("DOMContentLoaded", () => {
         <td style="font-family:'JetBrains Mono',monospace;text-align:center;">${scoreDisplay ? esc(scoreDisplay) : 'ー'}</td>
       </tr>`;
     }).join('');
-    const formerNames = (settings.nameHistory && settings.nameHistory[scope] && settings.nameHistory[scope][name]) || [];
+    const formerNames = getRealFormerNames(scope, name); // 寄せ用の旧名は表示しない
 
     return `
       <div class="mi-modal-backdrop" data-action="closeModal">
@@ -5363,10 +5388,19 @@ window.addEventListener("DOMContentLoaded", () => {
       </div>
       ${(()=>{
         const fn = getFormerNames(scope, m);
-        if(!fn.length) return '';
+        const addBtn = `<button type="button" class="mi-btn mi-btn-ghost mi-btn-sm" data-action="addAliasName" data-val="${esc(m)}">＋寄せ名を追加</button>`;
+        if(!fn.length) return `<div class="mi-former-row">${addBtn}</div>`;
+        const aliasCount = getAliasOnlyNames(scope, m).filter(a=>fn.includes(a)).length;
+        const bulk = fn.length>1 ? `
+          <button type="button" class="mi-btn mi-btn-ghost mi-btn-sm" data-action="setAllFormerKind" data-val="${esc(m)}" data-kind="alias" ${aliasCount===fn.length?'disabled':''}>すべて寄せ用にする</button>
+          <button type="button" class="mi-btn mi-btn-ghost mi-btn-sm" data-action="setAllFormerKind" data-val="${esc(m)}" data-kind="real" ${aliasCount===0?'disabled':''}>すべて本当の改名にする</button>` : '';
         return `<div class="mi-former-row">
           <span class="mi-former-label">旧名（この名前で入力しても「${esc(m)}」として登録）：</span>
-          ${fn.map(f=>`<span class="mi-former-chip">${esc(f)}<button type="button" title="紐づけを解除" data-action="removeFormerName" data-val="${esc(m)}" data-former="${esc(f)}">×</button></span>`).join('')}
+          ${fn.map(f=>{
+            const isAlias = isAliasOnlyName(scope, m, f);
+            return `<span class="mi-former-chip${isAlias?' mi-former-alias':''}" title="${isAlias?'寄せ用（履歴には表示されません）':'本当の改名（履歴に「旧：」と表示されます）'}">${esc(f)}<button type="button" class="mi-former-kind" title="タップで切り替え" data-action="toggleFormerKind" data-val="${esc(m)}" data-former="${esc(f)}">${isAlias?'寄せ用':'改名'}</button><button type="button" title="紐づけを解除" data-action="removeFormerName" data-val="${esc(m)}" data-former="${esc(f)}">×</button></span>`;
+          }).join('')}
+          ${addBtn}${bulk}
         </div>`;
       })()}
     </div>`;
@@ -5389,6 +5423,7 @@ window.addEventListener("DOMContentLoaded", () => {
         ${renderVisibilityScopeNote(scope)}
         <div class="mi-note" style="margin-top:0;">
           <b>改名</b>すると、旧名は新しい名前に紐づけられ、過去の記録も新しい名前に引き継がれます（旧名は各行の下に表示。旧名で貼り付け・CSV取り込みをしても現在の名前で登録されます）。紐づけたくない旧名は「×」で外せます。<br>
+          旧名の横の<b>「改名／寄せ用」</b>をタップすると切り替わります。<b>寄せ用</b>（名前を寄せるためにわざと登録した似た名前）は、読み替えには使われますが、ランキングで名前をタップした時の履歴には「旧：」として表示されません。<br>
           <b>削除</b>すると、その${lbl.title}の保存データがすべて消えます（削除前に、どのデータが消えるか確認画面で表示します）。
         </div>
         <div style="margin:8px 0 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -6203,6 +6238,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if(confirm(warning)){
         settings[key] = (settings[key]||[]).filter(m=>m!==val);
         if(settings.nameHistory && settings.nameHistory[scope]) delete settings.nameHistory[scope][val];
+        if(settings.nameAliasOnly && settings.nameAliasOnly[scope]) delete settings.nameAliasOnly[scope][val];
         if(settings.visibility && Array.isArray(settings.visibility[scope])) settings.visibility[scope] = settings.visibility[scope].filter(n=>n!==val);
         if(scope==='cross' && settings.homeClan===val) settings.homeClan = '';
         if(isOwner) settings.ownerMemberName = '';
@@ -6261,6 +6297,17 @@ window.addEventListener("DOMContentLoaded", () => {
       const priorHistory = (settings.nameHistory[scope][oldName] || []).filter(n=>n!==newName);
       settings.nameHistory[scope][newName] = [...new Set([...priorHistory, oldName])];
       if(settings.nameHistory[scope][oldName]) delete settings.nameHistory[scope][oldName];
+      // 「寄せ用」の印も新しい名前に引き継ぐ（旧名そのもの＝oldNameは本当の改名として扱う）
+      {
+        const prevAlias = getAliasOnlyNames(scope, oldName).filter(n=>n!==newName);
+        if(settings.nameAliasOnly && settings.nameAliasOnly[scope]){
+          Object.keys(settings.nameAliasOnly[scope]).forEach(cur=>{
+            setAliasOnlyNames(scope, cur, getAliasOnlyNames(scope, cur).filter(n=>n!==newName));
+          });
+          delete settings.nameAliasOnly[scope][oldName];
+        }
+        setAliasOnlyNames(scope, newName, prevAlias);
+      }
       if(scope==='internal' && settings.ownerMemberName===oldName) settings.ownerMemberName = newName;
       await saveSettings();
 
@@ -6274,9 +6321,55 @@ window.addEventListener("DOMContentLoaded", () => {
       const cur = val, former = el.dataset.former;
       if(!settings.nameHistory || !settings.nameHistory[scope]) return;
       settings.nameHistory[scope][cur] = (settings.nameHistory[scope][cur]||[]).filter(n=>n!==former);
+      setAliasOnlyNames(scope, cur, getAliasOnlyNames(scope, cur).filter(n=>n!==former));
       await saveSettings();
       render();
       showToast(`「${former}」の紐づけを解除しました`);
+      return;
+    }
+    if(action==='toggleFormerKind'){
+      const cur = val, former = el.dataset.former;
+      const alias = getAliasOnlyNames(scope, cur);
+      const next = alias.includes(former) ? alias.filter(n=>n!==former) : [...alias, former];
+      setAliasOnlyNames(scope, cur, next);
+      await saveSettings();
+      render();
+      showToast(next.includes(former) ? `「${former}」を寄せ用にしました（履歴には表示されません）` : `「${former}」を本当の改名にしました（履歴に表示されます）`);
+      return;
+    }
+    if(action==='setAllFormerKind'){
+      const cur = val, kind = el.dataset.kind;
+      const fn = getFormerNames(scope, cur);
+      setAliasOnlyNames(scope, cur, kind==='alias' ? fn : []);
+      await saveSettings();
+      render();
+      showToast(kind==='alias' ? `「${cur}」の旧名をすべて寄せ用にしました` : `「${cur}」の旧名をすべて本当の改名にしました`);
+      return;
+    }
+    if(action==='addAliasName'){
+      const cur = val;
+      const input = prompt(`「${cur}」に寄せたい名前を入力してください\n（複数は「、」「,」または改行で区切れます）\nこの名前で貼り付け・CSV取り込みをすると「${cur}」として登録され、履歴には「旧：」として表示されません。`, '');
+      if(input===null) return;
+      const names = [...new Set(String(input).split(/[、,，\n]+/).map(s=>s.trim()).filter(Boolean))];
+      if(!names.length) return;
+      const key = scopeRosterKey(scope);
+      const roster = settings[key] || [];
+      if(!settings.nameHistory) settings.nameHistory = {internal:{}, cross:{}};
+      if(!settings.nameHistory[scope]) settings.nameHistory[scope] = {};
+      const hist = settings.nameHistory[scope];
+      const added = [], skipped = [];
+      names.forEach(n=>{
+        if(n===cur){ skipped.push(`${n}（同じ名前）`); return; }
+        if(roster.includes(n)){ skipped.push(`${n}（名簿に登録済み）`); return; }
+        const owner = Object.keys(hist).find(c=>c!==cur && (hist[c]||[]).includes(n));
+        if(owner){ skipped.push(`${n}（「${owner}」の旧名として登録済み）`); return; }
+        if(!(hist[cur]||[]).includes(n)) hist[cur] = [...(hist[cur]||[]), n];
+        added.push(n);
+      });
+      if(added.length) setAliasOnlyNames(scope, cur, [...getAliasOnlyNames(scope, cur), ...added]);
+      if(added.length) await saveSettings();
+      render();
+      showToast(added.length ? `${added.length}件を寄せ用に追加しました${skipped.length?`（${skipped.length}件スキップ）`:''}` : `追加できませんでした：${skipped.join('、')}`);
       return;
     }
     if(action==='setHomeClan'){
