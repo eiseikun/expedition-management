@@ -2003,18 +2003,26 @@ function _renderPresetList() {
   const box = document.getElementById("pwList");
   const cur = _pwCur();
   if (!box || !cur) { if (box) box.innerHTML = ""; return; }
-  const vis = _pwVisible();
-  box.innerHTML = vis.length ? vis.map(s => {
+  const prevTop = box.scrollTop;
+  // チェック済み（品質順）→ チェックを外したスキル（品質順）の順にまとめる
+  const vis0 = _pwVisible();
+  const onList = vis0.filter(s => cur.ids.has(s.id));
+  const offList = vis0.filter(s => !cur.ids.has(s.id));
+  const vis = [...onList, ...offList];
+  box.innerHTML = vis.length ? vis.map((s, vi) => {
     const rar = getSkillRarity(s.id);
+    const divider = (onList.length && offList.length && vi === onList.length)
+      ? `<div class="px-3 py-1 text-[10px] font-bold text-[#8C8279] bg-[#F3F6F9] border-b border-[#F0EAE0]">チェックを外したスキル（${offList.length}）</div>` : "";
     const rs = SKILL_RARITY_STYLE[rar] || { color: "#6E6762", bg: "#F3F6F9", border: "#E5DED4" };
     const bgX = -(s.idx % 10) * 42, bgY = -Math.floor(s.idx / 10) * 42;
-    return `<label class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0] cursor-pointer hover:bg-[#F3F6F9]">
+    return divider + `<label class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0] cursor-pointer hover:bg-[#F3F6F9]">
       <input type="checkbox" ${cur.ids.has(s.id) ? "checked" : ""} onchange="presetAdminToggle('${s.id}', this.checked)">
       <span class="skill-sprite-sm shrink-0" style="background-image:url('${SKILL_SPRITE_DATA_URL}');background-position:${bgX}px ${bgY}px;margin:0;"></span>
       <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}</span>
       <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(rar)}</span>
     </label>`;
   }).join("") : `<div class="py-8 text-center text-[11px] text-[#8C8279]">該当するスキルがありません</div>`;
+  box.scrollTop = prevTop;
   _updatePresetCount();
 }
 function _updatePresetCount() {
@@ -2026,7 +2034,7 @@ function presetAdminToggle(id, on) {
   const cur = _pwCur();
   if (!cur || cur.readonly) return;
   if (on) cur.ids.add(id); else cur.ids.delete(id);
-  _updatePresetCount();
+  _renderPresetList(); // 並びを更新（外したスキルは下の「チェックを外したスキル」へ）
 }
 function presetAdminBulk(on) {
   const cur = _pwCur();
