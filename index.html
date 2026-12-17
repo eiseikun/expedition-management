@@ -746,6 +746,20 @@ let bossByDay = { ...CLAN_CONFIG.defaultBossByDay };
     // 個人装備（tier: 1軍/2軍/3軍 含む）
  // マスタ
    // 試合メタ＆敵軍データ（key = date|opponent|lane）
+/* --- ブラウザ内保存版で作ったデータの退避（サーバー読み込みで上書きされる前に控えを取る） --- */
+const LEGACY_BACKUP_KEY = "nekopirate_legacy_backup_v1";
+const LEGACY_DISMISS_KEY = "nekopirate_legacy_dismissed_v1";
+(function snapshotLegacyBrowserData() {
+  try {
+    const shimRaw = localStorage.getItem("nekopirate_local_server_v1");
+    if (!shimRaw) return; // ブラウザ内保存版を使っていない端末では何もしない
+    if (localStorage.getItem(LEGACY_BACKUP_KEY)) return;
+    let shim = null, cache = null;
+    try { const j = JSON.parse(shimRaw); shim = (j && j.skillTiers) || null; } catch (e) {}
+    try { cache = JSON.parse(localStorage.getItem("nekopirate_skill_tiers_v1") || "null"); } catch (e) {}
+    localStorage.setItem(LEGACY_BACKUP_KEY, JSON.stringify({ savedAt: Date.now(), shim, cache }));
+  } catch (e) {}
+})();
 let skillTiers = null; // スキルTier表データ
 let wikiSubTab = "wiki"; // "wiki" | "tier"
 
@@ -2460,12 +2474,145 @@ window.addEventListener("touchend", onSkillTouchEnd, { passive: true });
 window.addEventListener("touchcancel", onSkillTouchEnd, { passive: true });
 
 /* --- メイン描画（TierMaker風横帯レイアウト） --- */
+/* --- このブラウザに残った旧データ（サーバー未保存のTier表）をサーバーへ移す --- */
+let _legacyCache;
+function _legacyTierData() {
+  if (_legacyCache !== undefined) return _legacyCache;
+  _legacyCache = null;
+  try {
+    const b = JSON.parse(localStorage.getItem(LEGACY_BACKUP_KEY) || "null");
+    if (!b) return null;
+    const srcs = [b.cache, b.shim].filter(t => t && typeof t === "object");
+    const boards = new Map();
+    srcs.forEach(t => (Array.isArray(t.boards) ? t.boards : []).forEach(x => {
+      if (!x || !x.id) return;
+      const o = boards.get(x.id);
+      if (!o || String(x.updatedAt || "") >= String(o.updatedAt || "")) boards.set(x.id, x);
+    }));
+    const uniq = (key) => { const m = new Map(); srcs.forEach(t => (Array.isArray(t[key]) ? t[key] : []).forEach(x => { if (x && x.id) m.set(x.id, x); })); return [...m.values()]; };
+    const merge = (key) => Object.assign({}, ...srcs.map(t => (t[key] && typeof t[key] === "object") ? t[key] : {}));
+    const d = {
+      boards: [...boards.values()],
+      customSkills: uniq("customSkills").filter(c => c.name && c.img),
+      presets: uniq("presets"),
+      customNames: merge("customNames"),
+      customRarity: merge("customRarity")
+    };
+    if (d.boards.length || d.customSkills.length) _legacyCache = d;
+  } catch (e) {}
+  return _legacyCache;
+}
+function _legacyBannerHtml() {
+  if (!isAdminAuthenticated || !hasLoadedFromServer) return "";
+  try { if (localStorage.getItem(LEGACY_DISMISS_KEY)) return ""; } catch (e) { return ""; }
+  const d = _legacyTierData();
+  if (!d) return "";
+  return `<div class="p-2.5 rounded-md border border-[#E8C97A] bg-[#FFF8E6] space-y-1.5">
+    <div class="text-[11px] font-bold text-[#7A5B00]">このブラウザに、サーバーへ保存されていないTier表のデータが残っています（表${d.boards.length}枚）</div>
+    <div class="text-[10px] text-[#7A5B00] leading-relaxed">以前のブラウザ内保存版で変更した内容です。内容を見て、必要なものだけサーバーに移せます。</div>
+    <div class="flex gap-1.5">
+      <button type="button" onclick="openLegacyImportModal()" class="flex-1 py-1.5 rounded-md bg-[#1E5A8C] text-white text-[11px] font-bold">内容を見て移す</button>
+      <button type="button" onclick="legacyDismiss()" class="shrink-0 px-2.5 py-1.5 rounded-md border border-[#D8CFC2] bg-white text-[11px] font-bold text-[#6E6762]">表示を消す</button>
+    </div>
+  </div>`;
+}
+function legacyDismiss() {
+  if (!confirm("このお知らせを消します。（消したあとは、旧データを移す画面は出なくなります）")) return;
+  try { localStorage.setItem(LEGACY_DISMISS_KEY, "1"); } catch (e) {}
+  renderSkillTier();
+}
+function openLegacyImportModal() {
+  if (!isAdminAuthenticated) return;
+  const d = _legacyTierData();
+  if (!d) { alert("移せるデータが見つかりませんでした。"); return; }
+  const st = ensureSkillTiers();
+  const presetName = id => {
+    const p = (st.presets || []).find(x => x.id === id) || (d.presets || []).find(x => x.id === id);
+    return p ? p.name : "モード不明";
+  };
+  const placed = b => Object.entries(b.order || {}).reduce((n, [k, a]) => k === "0" ? n : n + (Array.isArray(a) ? a.length : 0), 0);
+  const rows = d.boards.map((b, i) => {
+    const dup = st.boards.some(x => x.id === b.id);
+    return `<label class="flex items-start gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
+      <input type="checkbox" id="lgB${i}" class="mt-0.5">
+      <span class="min-w-0">
+        <span class="block font-bold text-[#231F1E] break-words">${esc(b.title || "（名前なし）")}</span>
+        <span class="block text-[10px] text-[#6E6762]">${esc(presetName(b.modeId))}／ティアに配置済み ${placed(b)}個／最終更新 ${esc(b.updatedAt || "-")}${dup ? "／同じ表がサーバーにもあります（別の表として追加）" : ""}</span>
+      </span>
+    </label>`;
+  }).join("");
+  const nNames = Object.keys(d.customNames).length + Object.keys(d.customRarity).length;
+  const newModes = (d.presets || []).filter(p => !(st.presets || []).some(x => x.id === p.id));
+  document.getElementById("dynamicModalRoot").innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3" onclick="this.remove()">
+    <div class="bg-white rounded-xl max-w-sm w-full border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
+      <div class="px-4 py-3 bg-[#F3F6F9] border-b border-[#E5DED4] flex items-center justify-between">
+        <div class="text-sm font-bold text-[#231F1E]">このブラウザのデータをサーバーに移す</div>
+        <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="w-8 h-8 font-bold text-[#6E6762]">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
+        <p class="text-[11px] text-[#6E6762] leading-relaxed">サーバーにある今の表は<strong>消えません</strong>。選んだ表は「新しい表」として追加されます（同じ名前の表が重なったときは、あとで不要なほうを削除してください）。</p>
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-bold text-[#6E6762]">移したい表を選ぶ</div>
+          ${rows || '<div class="text-[11px] text-[#8C8279]">表はありません</div>'}
+          ${d.boards.length > 1 ? `<button type="button" onclick="document.querySelectorAll('[id^=lgB]').forEach(e=>e.checked=true)" class="text-[11px] font-bold text-[#1E5A8C]">すべて選ぶ</button>` : ""}
+        </div>
+        <div class="space-y-1.5 pt-2 border-t border-[#F0EAE0]">
+          ${d.customSkills.length || nNames ? `<label class="flex items-start gap-2"><input type="checkbox" id="lgSkills" checked class="mt-0.5"><span class="font-bold text-[#231F1E]">追加したスキル（${d.customSkills.length}個）と、スキルの名前・品質の変更（${nNames}件）</span></label>` : ""}
+          ${newModes.length ? `<label class="flex items-start gap-2"><input type="checkbox" id="lgModes" class="mt-0.5"><span class="font-bold text-[#231F1E]">サーバーにないモード（${newModes.length}個：${esc(newModes.map(p => p.name).join("、"))}）</span></label>` : ""}
+        </div>
+        <div class="flex gap-2 pt-2 border-t border-[#F0EAE0]">
+          <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-[#6E6762]">キャンセル</button>
+          <button type="button" id="lgExecBtn" onclick="legacyImportExecute()" class="flex-1 py-2 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white font-bold">サーバーに移す</button>
+        </div>
+      </div>
+    </div></div>`;
+}
+async function legacyImportExecute() {
+  if (!isAdminAuthenticated) return;
+  const d = _legacyTierData();
+  if (!d) return;
+  const st = ensureSkillTiers();
+  const picked = d.boards.filter((b, i) => document.getElementById("lgB" + i)?.checked);
+  const withSkills = !!document.getElementById("lgSkills")?.checked;
+  const withModes = !!document.getElementById("lgModes")?.checked;
+  if (!picked.length && !withSkills && !withModes) { alert("移すものを選んでください。"); return; }
+  const btn = document.getElementById("lgExecBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "移しています..."; }
+  const clone = o => JSON.parse(JSON.stringify(o));
+  if (withSkills) {
+    if (!Array.isArray(st.customSkills)) st.customSkills = [];
+    d.customSkills.forEach(c => { if (!st.customSkills.some(x => x.id === c.id)) st.customSkills.push(clone(c)); });
+    if (!st.customNames) st.customNames = {};
+    if (!st.customRarity) st.customRarity = {};
+    Object.entries(d.customNames).forEach(([k, v]) => { if (!(k in st.customNames)) st.customNames[k] = v; });
+    Object.entries(d.customRarity).forEach(([k, v]) => { if (!(k in st.customRarity)) st.customRarity[k] = v; });
+  }
+  if (withModes) {
+    d.presets.forEach(p => { if (!(st.presets || []).some(x => x.id === p.id)) st.presets.push(clone(p)); });
+  }
+  syncCustomSkills();
+  picked.forEach((b, i) => {
+    const nb = clone(b);
+    if (st.boards.some(x => x.id === nb.id)) { nb.id = "tb_" + Date.now() + "_" + i; nb.title = (nb.title || "Tier表") + "（移行）"; }
+    st.boards.push(nb);
+  });
+  st.boards.forEach(b => _normalizeBoard(b));
+  _saveLocalCache();
+  const ok = await pushStateToServer(true);
+  if (!ok) { if (btn) { btn.disabled = false; btn.textContent = "サーバーに移す"; } return; }
+  try { localStorage.setItem(LEGACY_DISMISS_KEY, "1"); } catch (e) {}
+  document.getElementById("dynamicModalRoot").innerHTML = "";
+  renderSkillTier();
+  alert(`サーバーに移しました（表${picked.length}枚${withSkills ? "、追加スキルほか" : ""}）。他の端末で再読み込みすると反映されます。`);
+}
+
 function _tierScopeHeaderHtml(isSandbox) {
   return isAdminAuthenticated
     ? `<div class="flex items-center justify-between gap-2">
         <div class="text-xs font-bold text-[#1E5A8C]">クラン公式Tier表（管理者）</div>
         <button type="button" onclick="openSkillMasterModal()" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-[#1E5A8C] border border-[#1E5A8C]">📚 スキル管理</button>
-      </div>`
+      </div>
+      ${_legacyBannerHtml()}`
     : `<div class="grid grid-cols-2 gap-1.5">
           <button type="button" onclick="setSkillTierScope('clan')" class="py-1.5 rounded-md text-xs font-bold ${!isSandbox ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">クラン公式</button>
           <button type="button" onclick="setSkillTierScope('sandbox')" class="py-1.5 rounded-md text-xs font-bold ${isSandbox ? 'bg-[#1E5A8C] text-white' : 'bg-[#F3F6F9] text-[#6E6762] border border-[#E5DED4]'}">自由に作る（マイTier表）</button>
