@@ -3071,8 +3071,45 @@ function openTierBoardToolsModal() {
             ? `<button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';deleteCurrentSkillBoard()" class="w-full py-2 px-3 rounded-md border border-red-200 bg-red-50 text-red-600 font-bold text-left">${isSandbox ? 'このマイTier表を削除する' : 'この公式Tier表を削除する（個人記録のパスワードが必要）'}</button>`
             : `<div class="text-[10px] text-[#8C8279] px-1">※ 表が1枚のみのため削除できません（白紙に戻すことは可能です）</div>`}
         </div>
+        ${!isSandbox && isAdminAuthenticated ? `<div class="pt-2 border-t border-[#F0EAE0] space-y-1.5">
+          <div class="text-[10px] font-bold text-[#6E6762]">サーバーへの保存（他の端末に反映）</div>
+          <button type="button" onclick="pushLocalTiersToServer()" class="w-full py-2 px-3 rounded-md border border-[#1E5A8C] bg-white text-[#1E5A8C] font-bold text-left">この端末の公式Tier表を、サーバーに保存する</button>
+          <div class="text-[10px] text-[#6E6762] leading-relaxed px-1">保存先：<strong>${_isRealServerMode() ? "サーバー" : "このブラウザ内（古い版のまま）"}</strong>／サーバーとの接続：<strong>${hasLoadedFromServer ? "OK" : "未接続（読み込み失敗）"}</strong></div>
+        </div>` : ""}
       </div>
     </div></div>`;
+}
+
+// ブラウザ内保存の差し替えが残っていると fetch が書き換わっている（本物のfetchなら native code と表示される）
+function _isRealServerMode() {
+  try { return /\[native code\]/.test(Function.prototype.toString.call(window.fetch)); } catch (e) { return true; }
+}
+
+// この端末で表示している公式Tier表（skillTiers）だけをサーバーに保存する（Wikiなどは変えない）
+async function pushLocalTiersToServer() {
+  if (!isAdminAuthenticated || !adminPassToken) { alert("管理者ログインが必要です。"); return; }
+  if (!_isRealServerMode()) {
+    alert("このページはまだ古い版（データがこのブラウザ内にだけ保存される版）のままです。新しい版を公開できているか確認して、ページを再読み込みしてからやり直してください。");
+    return;
+  }
+  if (!hasLoadedFromServer) {
+    let detail = "";
+    try { const r = await fetch(CLAN_CONFIG.dataEndpoint, { cache: "no-store", headers: _buildAuthHeaders() }); detail = `（サーバーの応答: ${r.status}）`; }
+    catch (e) { detail = "（サーバーに繋がりませんでした）"; }
+    alert("サーバーからのデータ読み込みができていないため、保存を中止しました" + detail + "\n\nこの画面の内容は消えていません。このメッセージを、そのまま教えてください。");
+    return;
+  }
+  const st = ensureSkillTiers();
+  if (!confirm(`この端末で表示されている公式Tier表（${st.boards.length}枚）で、サーバーのTier表を置き換えます。\nサーバーにあった今のTier表は、この端末の中に控えとして残します。\nWikiなど他のデータは変わりません。\n\nよろしいですか？`)) return;
+  try {
+    const r = await fetch(CLAN_CONFIG.dataEndpoint, { cache: "no-store", headers: _buildAuthHeaders() });
+    const j = await r.json().catch(() => ({}));
+    if (j && j.payload && j.payload.skillTiers) localStorage.setItem("nekopirate_server_tiers_backup_v1", JSON.stringify({ at: Date.now(), skillTiers: j.payload.skillTiers }));
+  } catch (e) {}
+  lastSyncedSnapshot.skillTiers = ""; // 「変更あり」として扱い、Tier表だけを送る
+  document.getElementById("dynamicModalRoot").innerHTML = "";
+  const ok = await pushStateToServer(true);
+  if (ok) alert("サーバーに保存しました。他の端末で再読み込みすると反映されます。");
 }
 
 /* --- 表の名前・説明・並び順・削除モーダル（公式・マイTier表 共通） --- */
