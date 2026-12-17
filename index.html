@@ -1967,7 +1967,7 @@ function _renderSkillMasterList() {
     }
     return `<div class="flex items-center gap-2.5 px-3 py-2 border-b border-[#F0EAE0]">
       ${sprite}
-      <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}${s.custom ? ' <span class="text-[9px] text-[#236B43]">（追加）</span>' : ""}${isSkillCustomized(s.id) ? ' <span class="text-[9px] text-[#1E5A8C]">（変更済み）</span>' : ""}</span>
+      <span class="text-xs font-bold text-[#231F1E] flex-1 min-w-0 truncate">${esc(getSkillDisplayName(s.id))}${s.custom ? ' <span class="text-[9px] text-[#236B43]">（追加）</span>' : ""}</span>
       <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0" style="color:${rs.color};background:${rs.bg};border-color:${rs.border};">${esc(rar)}</span>
       <button type="button" onclick="_smEdit='${s.id}';_renderSkillMasterList()" class="shrink-0 px-2 py-1 rounded border border-[#D8CFC2] bg-[#F3F6F9] text-[10px] font-bold">編集</button>
     </div>`;
