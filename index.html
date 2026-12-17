@@ -3602,6 +3602,42 @@ async function renderSkillTierCanvasDataUrl(board, optCompact, optHideOther, opt
 let _tierImgOptCompact = false;
 let _tierImgOptHideOther = false;
 let _tierImgOptShowNotes = false;
+let _tierImgLatest = null; // { dataUrl, filename }：プレビューと同じ画像（ボタンを押した瞬間に共有できるよう先に作っておく）
+
+function _tierToast(msg) {
+  const el = document.createElement("div");
+  el.textContent = msg;
+  el.style.cssText = "position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(35,31,30,.92);color:#fff;font-size:12px;font-weight:700;padding:9px 16px;border-radius:999px;z-index:99999;max-width:88vw;text-align:center;";
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+// 魔物襲来の「画像として保存」と同じ方式：共有メニュー（iPhoneなら「画像を保存」など）→ 使えなければ直接ダウンロード
+async function saveSkillTierImage() {
+  if (!_tierImgLatest) return;
+  const { dataUrl, filename } = _tierImgLatest;
+  // ボタンを押した直後に共有を開く必要があるため、画像データは同期処理で用意する
+  const bin = atob(dataUrl.split(",")[1] || "");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: "image/png" });
+  try {
+    const file = new File([blob], filename, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return; // 共有メニューを閉じただけ（何もしない）
+    // 共有できなかったときは、下の直接ダウンロードに切り替える
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  _tierToast("画像を保存しました");
+}
 
 function _countBoardNotesForImage(board) {
   const keys = [...board.rows.map(r => r.key), "0"];
@@ -3618,12 +3654,8 @@ async function refreshSkillTierImagePreview() {
   const board = getActiveSkillBoard();
   const dataUrl = await renderSkillTierCanvasDataUrl(board, _tierImgOptCompact, _tierImgOptHideOther, _tierImgOptShowNotes);
   const imgEl = document.getElementById("skillTierPreviewImg");
-  const dlEl = document.getElementById("skillTierDownloadBtn");
   if (imgEl) imgEl.src = dataUrl;
-  if (dlEl) {
-    dlEl.href = dataUrl;
-    dlEl.download = `nekopirate_tier_${board.id}${_tierImgOptCompact ? '_compact' : ''}${_tierImgOptShowNotes ? '_notes' : ''}_${getTodayDateStr()}.png`;
-  }
+  _tierImgLatest = { dataUrl, filename: `nekopirate_tier_${board.id}${_tierImgOptCompact ? '_compact' : ''}${_tierImgOptShowNotes ? '_notes' : ''}_${getTodayDateStr()}.png` };
   const bC = document.getElementById("tierImgToggleCompact");
   const bN = document.getElementById("tierImgToggleNotes");
   const bH = document.getElementById("tierImgToggleHideOther");
@@ -3655,6 +3687,7 @@ async function openSkillTierImageModal() {
   const noteCnt = _countBoardNotesForImage(board);
   const dataUrl = await renderSkillTierCanvasDataUrl(board, _tierImgOptCompact, _tierImgOptHideOther, _tierImgOptShowNotes);
   const filename = `nekopirate_tier_${board.id}${_tierImgOptCompact ? '_compact' : ''}${_tierImgOptShowNotes ? '_notes' : ''}_${getTodayDateStr()}.png`;
+  _tierImgLatest = { dataUrl, filename };
 
   const ov = document.createElement("div");
   ov.id = "skillTierImgOverlay";
@@ -3662,7 +3695,7 @@ async function openSkillTierImageModal() {
   ov.onclick = () => ov.remove();
   ov.innerHTML = `<div class="bg-[#F3F6F9] rounded-xl max-w-xl w-full max-h-[92vh] flex flex-col border border-[#E5DED4] shadow-xl overflow-hidden" onclick="event.stopPropagation()">
     <div class="px-4 py-3 bg-white border-b border-[#E5DED4] flex items-center justify-between gap-2 shrink-0">
-      <div><div class="text-sm font-bold text-[#231F1E]">${esc(board.title)}</div><div class="text-[10px] text-[#6E6762]">高画質PNG／長押しまたはボタンで保存できます</div></div>
+      <div><div class="text-sm font-bold text-[#231F1E]">${esc(board.title)}</div><div class="text-[10px] text-[#6E6762]">高画質PNG／下のボタンで保存できます</div></div>
       <button type="button" onclick="document.getElementById('skillTierImgOverlay')?.remove()" class="w-8 h-8 rounded-md flex items-center justify-center text-[#6E6762] hover:bg-[#F3EFE8] font-bold">✕</button>
     </div>
     <div class="px-3.5 pt-2.5 pb-2 bg-white border-b border-[#E5DED4] space-y-1.5 shrink-0">
@@ -3675,7 +3708,7 @@ async function openSkillTierImageModal() {
     </div>
     <div class="p-3.5 overflow-y-auto space-y-3">
       <div class="bg-white rounded-lg border border-[#E5DED4] p-2"><img id="skillTierPreviewImg" src="${dataUrl}" alt="${esc(board.title)}" class="w-full h-auto rounded border border-[#E5DED4] block"></div>
-      <a id="skillTierDownloadBtn" href="${dataUrl}" download="${esc(filename)}" class="block w-full py-2.5 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white text-center text-xs font-bold">このTier表画像を保存する</a>
+      <button type="button" id="skillTierDownloadBtn" onclick="saveSkillTierImage()" class="block w-full py-2.5 rounded-md bg-[#1E5A8C] hover:bg-[#174A73] text-white text-center text-xs font-bold">📸 画像として保存</button>
     </div>
   </div>`;
   document.body.appendChild(ov);
