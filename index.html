@@ -1,41 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<script>
-/* ねこ海賊団 ローカルAPI：データ（Wiki・スキルTier表など）はこのブラウザ内に保存されます */
-(function(){
-  const KEY = "nekopirate_local_server_v1", HASH = "cd71a68c38874d3d5f3d3676828a3da012a4f787f0b31dc6afb8ae7421b9ac04", HASH2 = "1a2c05e8033bfd5faa2d8502f8bd6e94ccafe25514cbab94598d8d3e2a3bd205";
-  const pad = n => String(n).padStart(2,"0");
-  const ds = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
-  function seed(){
-    const now = new Date();
-    return {
-      wikiPages:[
-        { id:"wiki-1", category:"基本攻略", title:"ねこ海賊団の掟", updatedAt:ds(now), body:"## ようこそ\n- ここは **ねこ海賊団** のクランサイトです\n- 毎日のスコアを記録して、みんなで順位を競おう\n> 管理者ログインで編集できます。\n## 基本立ち回り\n- 火力スキルを優先\n- ボス討伐前の準備を忘れずに" },
-        { id:"wiki-2", category:"基本攻略", title:"曜日ボスの倒し方", updatedAt:ds(now), body:"## ポイント\n- 曜日ごとにボスが変わります\n- 得意な曜日を見つけて伸ばそう" }
-      ],
-      wikiCategoryOrder:["基本攻略"]
-    };
-  }
-  function load(){ try { const t = localStorage.getItem(KEY); if (t) return JSON.parse(t); } catch(e){} return seed(); }
-  function save(p){ try { localStorage.setItem(KEY, JSON.stringify(p)); } catch(e){} }
-  const js = (o, st) => new Response(JSON.stringify(o), { status: st||200, headers:{ "Content-Type":"application/json" } });
-  async function ok(pw){ try { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(pw||""))); return [HASH, HASH2].includes(Array.from(new Uint8Array(d)).map(x=>x.toString(16).padStart(2,"0")).join("")); } catch(e){ return false; } }
-  const orig = window.fetch.bind(window);
-  window.fetch = function(url, opts){
-    const u = typeof url === "string" ? url : (url && url.url) || "";
-    if (!/^\/api\//.test(u)) return orig(url, opts);
-    let body = {}; try { body = JSON.parse((opts && opts.body) || "{}"); } catch(e){}
-    if (u === "/api/data") {
-      if (opts && opts.method === "POST") return ok(body.password).then(g => { if (!g) return js({error:"パスワードが違います"},403); save(body.payload||{}); return js({ok:true}); });
-      return Promise.resolve(js({ role:"member", payload: load() }));
-    }
-    if (u === "/api/verify") return ok(body.password).then(g => g ? js({ok:true}) : js({ok:false},401));
-    if (u === "/api/upload-wiki-image") return ok(body.password).then(g => g ? js({ url: body.dataUrl }) : js({ error:"パスワードが違います" }, 403));
-    return Promise.resolve(js({ error:"この機能は共有サーバーが必要なため、このHTML単体では利用できません" }, 501));
-  };
-})();
-</script>
 
   <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
