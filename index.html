@@ -2956,7 +2956,7 @@ function openTierBoardToolsModal() {
         <div class="pt-2 border-t border-[#F0EAE0] space-y-1.5">
           <button type="button" onclick="resetCurrentBoardToPool()" class="w-full py-2 px-3 rounded-md border border-amber-200 bg-amber-50 text-amber-800 font-bold text-left">全スキルを「その他・未配置」に戻す</button>
           ${st.boards.length > 1
-            ? `<button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';deleteCurrentSkillBoard()" class="w-full py-2 px-3 rounded-md border border-red-200 bg-red-50 text-red-600 font-bold text-left">${isSandbox ? 'このマイTier表を削除する' : 'この公式Tier表を削除する（要パスワード）'}</button>`
+            ? `<button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML='';deleteCurrentSkillBoard()" class="w-full py-2 px-3 rounded-md border border-red-200 bg-red-50 text-red-600 font-bold text-left">${isSandbox ? 'このマイTier表を削除する' : 'この公式Tier表を削除する（個人記録のパスワードが必要）'}</button>`
             : `<div class="text-[10px] text-[#8C8279] px-1">※ 表が1枚のみのため削除できません（白紙に戻すことは可能です）</div>`}
         </div>
       </div>
@@ -3118,7 +3118,7 @@ function deleteCurrentSkillBoard() {
     renderSkillTier();
     return;
   }
-  // 公式Tier表の削除は改めて管理者パスワードを要求
+  // 公式Tier表の削除は、改めて「個人記録のパスワード」を要求（他の管理者には削除できない）
   openClanTierDeleteAuthModal(board);
 }
 
@@ -3131,9 +3131,8 @@ function openClanTierDeleteAuthModal(board) {
         <h3 class="font-bold text-sm text-[#231F1E]">公式Tier表の削除確認</h3>
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="text-[#6E6762] font-bold">✕</button>
       </div>
-      <p class="text-xs text-[#6E6762] leading-relaxed">公式Tier表「<strong class="text-[#231F1E]">${esc(board.title)}</strong>」を削除します。誤削除防止のため、改めて管理者パスワードを入力してください。</p>
-      <input type="text" name="tier_del_user" autocomplete="username" value="tamanegi-admin" class="hidden" tabindex="-1" aria-hidden="true" readonly>
-      <input type="password" id="tierDeletePasswordInput" name="tier_del_pw" autocomplete="current-password" placeholder="管理者パスワード" class="w-full text-sm border border-[#D8CFC2] rounded-md px-3 py-2 outline-none">
+      <p class="text-xs text-[#6E6762] leading-relaxed">公式Tier表「<strong class="text-[#231F1E]">${esc(board.title)}</strong>」を削除します。公式Tier表の削除は、個人記録のパスワードを知っている人だけができます。個人記録のパスワードを入力してください。</p>
+      <input type="password" id="tierDeletePasswordInput" name="tier_del_pw" autocomplete="off" placeholder="個人記録のパスワード" class="w-full text-sm border border-[#D8CFC2] rounded-md px-3 py-2 outline-none">
       <div id="tierDeleteAuthError" class="hidden text-xs font-bold text-red-600">パスワードが一致しません。</div>
       <div class="flex gap-2">
         <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] text-xs font-bold text-[#6E6762]">キャンセル</button>
@@ -3150,12 +3149,10 @@ async function executeClanTierDeleteWithPassword(boardId) {
   const btn = document.getElementById("execClanTierDeleteBtn");
   if (!pw) { errEl?.classList.remove("hidden"); return; }
   if (btn) { btn.disabled = true; btn.textContent = "確認中..."; }
-  const r = await fetch(CLAN_CONFIG.authEndpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password: pw })
-  }).catch(() => ({ ok: false }));
-  if (!r.ok) {
+  // 個人記録のパスワードで確認（管理者パスワードでは削除できない）
+  let _h = "";
+  try { _h = await sha256Hex(pw); } catch (e) {}
+  if (_h !== PERSONAL_HASH) {
     errEl?.classList.remove("hidden");
     if (btn) { btn.disabled = false; btn.textContent = "確認して削除"; }
     return;
