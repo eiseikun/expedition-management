@@ -1772,7 +1772,7 @@ function openNewSkillBoardModal() {
   const hasDef = presets.some(p => p.id === defMode);
   const radios = presets.map((p, i) => `
     <label class="flex items-center gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
-      <input type="radio" name="newBoardMode" value="${esc(p.id)}" ${(hasDef ? p.id === defMode : i === 0) ? "checked" : ""}>
+      <input type="radio" name="newBoardMode" value="${esc(p.id)}" ${(hasDef ? p.id === defMode : i === 0) ? "checked" : ""} onchange="_syncNewBoardBaseUi()">
       <span class="font-bold text-[#231F1E]">${esc(p.name)}</span>
       <span class="text-[10px] text-[#6E6762]">（${(p.skillIds || []).length}種のスキル）</span>
     </label>`).join("");
@@ -1792,7 +1792,20 @@ function openNewSkillBoardModal() {
           <div class="space-y-1.5">
             ${radios}
           </div>
-          <p class="mt-1.5 text-[10px] text-[#6E6762] leading-relaxed">選んだモードで出てくるスキルだけが「その他・未配置」に並びます。</p>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-[#6E6762] mb-1">どう作りますか？</label>
+          <div class="space-y-1.5">
+            <label class="flex items-start gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
+              <input type="radio" name="newBoardBase" value="blank" checked onchange="_syncNewBoardBaseUi()" class="mt-0.5">
+              <span><span class="font-bold text-[#231F1E]">白紙から作る</span><span class="block text-[10px] text-[#6E6762] leading-relaxed">選んだモードで出てくるスキルだけが「その他・未配置」に並びます。</span></span>
+            </label>
+            <label id="newBoardCopyLabel" class="flex items-start gap-2 px-2.5 py-2 rounded-md border border-[#D8CFC2] bg-white cursor-pointer">
+              <input type="radio" name="newBoardBase" value="copy" onchange="_syncNewBoardBaseUi()" class="mt-0.5">
+              <span><span class="font-bold text-[#231F1E]">そのモードの既存の表を基に作る</span><span id="newBoardBaseHint" class="block text-[10px] text-[#6E6762] leading-relaxed"></span></span>
+            </label>
+            <select id="newBoardBaseSelect" class="w-full text-xs font-bold border border-[#D8CFC2] rounded-md px-2.5 py-2 bg-white" style="display:none"></select>
+          </div>
         </div>
         <div class="flex gap-2 pt-2 border-t border-[#F0EAE0]">
           <button type="button" onclick="document.getElementById('dynamicModalRoot').innerHTML=''" class="flex-1 py-2 rounded-md border border-[#D8CFC2] font-bold text-[#6E6762]">キャンセル</button>
@@ -1800,6 +1813,29 @@ function openNewSkillBoardModal() {
         </div>
       </div>
     </div></div>`;
+  _syncNewBoardBaseUi();
+}
+
+// 選んだモードの既存の表を「基にする表」の候補として出す
+function _syncNewBoardBaseUi() {
+  const sel = document.getElementById("newBoardBaseSelect");
+  const copyRadio = document.querySelector('input[name="newBoardBase"][value="copy"]');
+  const hint = document.getElementById("newBoardBaseHint");
+  if (!sel || !copyRadio) return;
+  const modeId = (document.querySelector('input[name="newBoardMode"]:checked') || {}).value || "";
+  const boards = getCurrentSkillStore().boards.filter(b => b.modeId === modeId);
+  const act = getActiveSkillBoard();
+  const prev = sel.value;
+  sel.innerHTML = boards.map(b => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join("");
+  const keep = boards.find(b => b.id === prev) || boards.find(b => act && b.id === act.id) || boards[0];
+  if (keep) sel.value = keep.id;
+  copyRadio.disabled = !boards.length;
+  if (!boards.length && copyRadio.checked) document.querySelector('input[name="newBoardBase"][value="blank"]').checked = true;
+  const useCopy = copyRadio.checked && boards.length > 0;
+  sel.style.display = useCopy ? "" : "none";
+  if (hint) hint.textContent = !boards.length
+    ? "このモードにはまだ表がありません。"
+    : (useCopy ? "選んだ表のTier配置とメモをコピーします（出てくるスキルは新しい表のモードに合わせます）。" : "Tier配置とメモをコピーして作ります。");
 }
 
 function executeNewSkillBoard() {
@@ -1810,20 +1846,35 @@ function executeNewSkillBoard() {
   const preset = getSkillPresets().find(p => p.id === modeId);
   if (!preset) { alert("モードを選んでください（モードが無い場合は、管理者が「⚙ モード管理」で作成します）"); return; }
   const allowed = preset ? (preset.skillIds || []).slice() : null;
-  const rows = [
-    { key: "1", label: "SS", color: "#1E5A8C" },
-    { key: "2", label: "S",  color: "#E67E22" },
-    { key: "3", label: "A",  color: "#7D5BA6" },
-    { key: "4", label: "B",  color: "#2D9B56" },
-    { key: "5", label: "C",  color: "#2E86C1" }
-  ];
-  const poolIds = SKILL_CATALOG.filter(s => !allowed || allowed.includes(s.id)).map(s => s.id);
-  const order = { "1": [], "2": [], "3": [], "4": [], "5": [], "0": poolIds };
-  const nb = { id: (skillTierScope === "sandbox" ? "my_" : "tb_") + Date.now(), title, desc: "", updatedAt: getTodayDateStr(), rows, order, notes: {} };
+  const st = getCurrentSkillStore();
+  // 「既存の表を基に作る」を選んだ場合は、そのモードの表をコピーする
+  const wantCopy = ((document.querySelector('input[name="newBoardBase"]:checked') || {}).value) === "copy";
+  const baseId = document.getElementById("newBoardBaseSelect")?.value || "";
+  const base = wantCopy ? st.boards.find(b => b.id === baseId && b.modeId === modeId) : null;
+  if (wantCopy && !base) { alert("基にする表を選んでください"); return; }
+  let rows, order, notes;
+  if (base) {
+    rows = base.rows.map(r => ({ ...r }));
+    order = {};
+    Object.entries(base.order || {}).forEach(([k, arr]) => { order[k] = (arr || []).slice(); });
+    notes = { ...(base.notes || {}) };
+  } else {
+    rows = [
+      { key: "1", label: "SS", color: "#1E5A8C" },
+      { key: "2", label: "S",  color: "#E67E22" },
+      { key: "3", label: "A",  color: "#7D5BA6" },
+      { key: "4", label: "B",  color: "#2D9B56" },
+      { key: "5", label: "C",  color: "#2E86C1" }
+    ];
+    const poolIds = SKILL_CATALOG.filter(s => !allowed || allowed.includes(s.id)).map(s => s.id);
+    order = { "1": [], "2": [], "3": [], "4": [], "5": [], "0": poolIds };
+    notes = {};
+  }
+  const nb = { id: (skillTierScope === "sandbox" ? "my_" : "tb_") + Date.now(), title, desc: "", updatedAt: getTodayDateStr(), rows, order, notes };
   if (preset) { nb.modeId = preset.id; nb.allowed = allowed; }
+  if (base) _normalizeBoard(nb); // 出てくるスキルを新しい表のモードに合わせて整える
   skillTierHideOther = false;
   _syncBoardLegacyTiers(nb);
-  const st = getCurrentSkillStore();
   st.boards.push(nb);
   setActiveBoardId(nb.id);
   setTierModeId(preset.id);
