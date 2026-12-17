@@ -1,6 +1,40 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<script>
+/* ねこ海賊団：データの保存先の橋渡し。サイトの /api/* の呼び出しを、Firebase(Firestore)の読み書きに繋ぎます。
+   Tier表・Wikiは Firestore（clanRanking / clanSite_◯◯）に保存され、どの端末からも同じ内容が見えます。 */
+(function(){
+  const HASH = "cd71a68c38874d3d5f3d3676828a3da012a4f787f0b31dc6afb8ae7421b9ac04", HASH2 = "1a2c05e8033bfd5faa2d8502f8bd6e94ccafe25514cbab94598d8d3e2a3bd205";
+  let resolveStore; const storeReady = new Promise(r => { resolveStore = r; });
+  window.__clanStoreResolve = resolveStore;
+  const js = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json" } });
+  async function ok(pw){ try { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(pw||""))); return [HASH, HASH2].includes(Array.from(new Uint8Array(d)).map(x=>x.toString(16).padStart(2,"0")).join("")); } catch(e){ return false; } }
+  const getStore = () => Promise.race([storeReady, new Promise((_, rej) => setTimeout(() => rej(new Error("Firebaseに繋がりませんでした（時間切れ）")), 20000))]);
+  const msg = e => (e && e.message) ? e.message : String(e);
+  const orig = window.fetch.bind(window);
+  const patched = function(url, opts){
+    const u = typeof url === "string" ? url : (url && url.url) || "";
+    if (!/^\/api\//.test(u)) return orig(url, opts);
+    let body = {}; try { body = JSON.parse((opts && opts.body) || "{}"); } catch(e){}
+    if (u === "/api/data") {
+      if (opts && opts.method === "POST") {
+        return ok(body.password).then(async g => {
+          if (!g) return js({ error: "パスワードが違います" }, 403);
+          try { const s = await getStore(); await s.set(body.payload || {}); return js({ ok: true }); }
+          catch(e) { return js({ error: "Firebaseへの保存に失敗: " + msg(e) }, 500); }
+        });
+      }
+      return getStore().then(s => s.get()).then(p => js({ role: "member", payload: p })).catch(e => js({ error: "Firebaseからの読み込みに失敗: " + msg(e) }, 503));
+    }
+    if (u === "/api/verify") return ok(body.password).then(g => g ? js({ ok: true }) : js({ ok: false }, 401));
+    if (u === "/api/upload-wiki-image") return ok(body.password).then(g => g ? js({ url: body.dataUrl }) : js({ error: "パスワードが違います" }, 403));
+    return Promise.resolve(js({ error: "この機能は利用できません" }, 501));
+  };
+  patched.__clanFirestore = true;
+  window.fetch = patched;
+})();
+</script>
 
   <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -3074,7 +3108,7 @@ function openTierBoardToolsModal() {
         ${!isSandbox && isAdminAuthenticated ? `<div class="pt-2 border-t border-[#F0EAE0] space-y-1.5">
           <div class="text-[10px] font-bold text-[#6E6762]">サーバーへの保存（他の端末に反映）</div>
           <button type="button" onclick="pushLocalTiersToServer()" class="w-full py-2 px-3 rounded-md border border-[#1E5A8C] bg-white text-[#1E5A8C] font-bold text-left">この端末の公式Tier表を、サーバーに保存する</button>
-          <div class="text-[10px] text-[#6E6762] leading-relaxed px-1">保存先：<strong>${_isRealServerMode() ? "サーバー" : "このブラウザ内（古い版のまま）"}</strong>／サーバーとの接続：<strong>${hasLoadedFromServer ? "OK" : "未接続（読み込み失敗）"}</strong></div>
+          <div class="text-[10px] text-[#6E6762] leading-relaxed px-1">保存先：<strong>${_isRealServerMode() ? "Firebase（全端末で共有）" : "このブラウザ内（古い版のまま）"}</strong>／Firebaseとの接続：<strong>${hasLoadedFromServer ? "OK" : "未接続（読み込み失敗）"}</strong></div>
         </div>` : ""}
       </div>
     </div></div>`;
@@ -3082,7 +3116,7 @@ function openTierBoardToolsModal() {
 
 // ブラウザ内保存の差し替えが残っていると fetch が書き換わっている（本物のfetchなら native code と表示される）
 function _isRealServerMode() {
-  try { return /\[native code\]/.test(Function.prototype.toString.call(window.fetch)); } catch (e) { return true; }
+  try { return window.fetch.__clanFirestore === true || /\[native code\]/.test(Function.prototype.toString.call(window.fetch)); } catch (e) { return true; }
 }
 
 // この端末で表示している公式Tier表（skillTiers）だけをサーバーに保存する（Wikiなどは変えない）
@@ -3094,7 +3128,7 @@ async function pushLocalTiersToServer() {
   }
   if (!hasLoadedFromServer) {
     let detail = "";
-    try { const r = await fetch(CLAN_CONFIG.dataEndpoint, { cache: "no-store", headers: _buildAuthHeaders() }); detail = `（サーバーの応答: ${r.status}）`; }
+    try { const r = await fetch(CLAN_CONFIG.dataEndpoint, { cache: "no-store", headers: _buildAuthHeaders() }); const jj = await r.json().catch(() => ({})); detail = `（応答: ${r.status}${jj && jj.error ? " " + jj.error : ""}）`; }
     catch (e) { detail = "（サーバーに繋がりませんでした）"; }
     alert("サーバーからのデータ読み込みができていないため、保存を中止しました" + detail + "\n\nこの画面の内容は消えていません。このメッセージを、そのまま教えてください。");
     return;
@@ -4190,6 +4224,37 @@ window.addEventListener("DOMContentLoaded", () => {
   const clanMonthsCol   = collection(db, COLLECTION, 'clanEntries', 'months');
   const settingsRef      = doc(db, COLLECTION, 'settings');
   const personalRef      = doc(db, COLLECTION, 'personal');
+
+  /* --- 公式Tier表・Wikiの保存先：キーごとに別ドキュメント（clanSite_◯◯）に保存。1ドキュメント約1MBまで --- */
+  (function clanSiteStoreInit(){
+    const KEYS = ["wikiPages", "wikiCategoryOrder", "skillTiers"];
+    const ref = k => doc(db, COLLECTION, "clanSite_" + k);
+    const lastSeen = {};
+    window.__clanStoreResolve && window.__clanStoreResolve({
+      async get() {
+        const payload = {};
+        await Promise.all(KEYS.map(async k => {
+          const snap = await getDoc(ref(k));
+          if (!snap.exists()) return;
+          const j = snap.data() && snap.data().json;
+          if (typeof j !== "string") return;
+          try { payload[k] = JSON.parse(j); lastSeen[k] = j; } catch (e) {}
+        }));
+        return payload;
+      },
+      async set(payload) {
+        for (const k of KEYS) {
+          if (payload[k] === undefined) continue;
+          const json = JSON.stringify(payload[k]);
+          if (lastSeen[k] === json) continue; // 変わっていないものは書き込まない
+          const bytes = new Blob([json]).size;
+          if (bytes > 1000000) throw new Error(`${k}のデータが大きすぎます（約${Math.round(bytes / 1024)}KB。上限は約1000KB）`);
+          await setDoc(ref(k), { json, updatedAt: Date.now() });
+          lastSeen[k] = json;
+        }
+      }
+    });
+  })();
 
 (function(){
   const WEEKDAYS = ['月','火','水','木','金','土','日'];
