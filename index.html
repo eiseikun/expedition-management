@@ -81,6 +81,12 @@
     .wiki-body li { margin-bottom: .35rem; }
     .wiki-body .memo-note { background: #FBF6EC; border-left: 3px solid #D69E2E; padding: .65rem .85rem; margin: .8rem 0; font-size: .85rem; color: #4A3E28; }
     .wiki-body img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border-line); margin: .75rem 0; }
+    .wiki-body .wc-r { color: #C0392B; }
+    .wiki-body .wc-b { color: #1F5FBF; }
+    .wiki-body .wc-g { color: #2E7D32; }
+    .wiki-body .wc-o { color: #D9730D; }
+    .wiki-body .wc-p { color: #7B3FB8; }
+    .wiki-body [class^="wc-"] strong { color: inherit; }
     #wikiDrawerPanel { transition: transform .22s cubic-bezier(.2,.8,.2,1); }
     #wikiDrawerPanel.drawer-closed { transform: translateX(-100%); }
     #wikiDrawerPanel.drawer-open { transform: translateX(0); }
@@ -368,6 +374,11 @@ body.admin-mode #adminStatusBtn{background:#E0A93B!important;color:#231F1E!impor
 body.admin-mode .wiki-body h4{color:#E8ECF2;}
 body.admin-mode .wiki-body strong{color:#fff;}
 body.admin-mode .wiki-body .memo-note{background:#33301F;color:#E8D9A8;}
+body.admin-mode .wiki-body .wc-r{color:#FF8A80;}
+body.admin-mode .wiki-body .wc-b{color:#7FB8E8;}
+body.admin-mode .wiki-body .wc-g{color:#6FD08A;}
+body.admin-mode .wiki-body .wc-o{color:#FFB74D;}
+body.admin-mode .wiki-body .wc-p{color:#C9A8F5;}
 body.admin-mode #mi-root,body.admin-mode #mi-roster-admin{--bg:#161B24;--bg-panel:#1E2430;--bg-panel2:#262D3A;--bg-panel3:#2A3140;--border:#3A4352;--border-soft:#2F3846;--gold:#7FB8E8;--gold-soft:#7FB8E8;--blood:#FF8A80;--blood-bright:#FF8A80;--cyan:#5FD0B8;--text:#E8ECF2;--text-dim:#A3ADBB;--text-faint:#7F8A9A;--up:#6FD08A;--down:#FF8A80;}
 body.admin-mode #mi-root .mi-scope-btn.active,body.admin-mode .mi-pill.active{background:#1F3347;border-color:#4F8CC0;color:#9CCBF0;}
 body.admin-mode #mi-root .mi-tabs,body.admin-mode #mi-roster-admin .mi-tabs{background:#1E2430;}
@@ -567,6 +578,7 @@ body.admin-mode .border-emerald-300{border-color:#3F7A55!important}
                 <button type="button" onclick="insertWikiFmt('note')" class="px-2 py-1 rounded bg-[#FBF6EC] border border-[#E6CE9A] text-[11px] font-bold text-[#6A5220] hover:bg-[#F5EBD6]">メモ枠</button>
                 <button type="button" onclick="insertWikiFmt('bold')" class="px-2 py-1 rounded bg-white border border-[#D8CFC2] text-[11px] font-bold text-[#231F1E] hover:bg-[#F3EFE8]">太字</button>
                 <button type="button" onclick="insertWikiFmt('hr')" class="px-2 py-1 rounded bg-white border border-[#D8CFC2] text-[11px] font-bold text-[#6E6762] hover:bg-[#F3EFE8]">区切り線</button>
+                <span class="text-[10px] text-[#8C8279] ml-1">文字色</span><button type="button" onclick="insertWikiFmt('color:赤')" title="選んだ文字を赤色にする" style="color:#C0392B" class="px-2 py-1 rounded bg-white border border-[#D8CFC2] text-[11px] font-bold hover:bg-[#F3EFE8]">赤</button><button type="button" onclick="insertWikiFmt('color:青')" title="選んだ文字を青色にする" style="color:#1F5FBF" class="px-2 py-1 rounded bg-white border border-[#D8CFC2] text-[11px] font-bold hover:bg-[#F3EFE8]">青</button><button type="button" onclick="insertWikiFmt('color:緑')" title="選んだ文字を緑色にする" style="color:#2E7D32" class="px-2 py-1 rounded bg-white border border-[#D8CFC2] text-[11px] font-bold hover:bg-[#F3EFE8]">緑</button><button type="button" onclick="insertWikiFmt('color:橙')" title="選んだ文字を橙色にする" style="color:#D9730D" class="px-2 py-1 rounded bg-white border border-[#D8CFC2] text-[11px] font-bold hover:bg-[#F3EFE8]">橙</button><button type="button" onclick="insertWikiFmt('color:紫')" title="選んだ文字を紫色にする" style="color:#7B3FB8" class="px-2 py-1 rounded bg-white border border-[#D8CFC2] text-[11px] font-bold hover:bg-[#F3EFE8]">紫</button>
               </div>
               <textarea id="editWikiBodyInput" rows="12" placeholder="上のボタンで書式を挿入できます。&#10;例:&#10;## 見出し&#10;- 箇条書き&#10;> 補足メモ" class="w-full text-xs border border-[#D8CFC2] rounded-md p-2.5 leading-relaxed font-mono"></textarea>
               <div id="editWikiPreviewBox" class="hidden min-h-[200px] p-3.5 rounded-md border border-[#E5DED4] bg-white wiki-body text-sm"></div>
@@ -3818,12 +3830,19 @@ function openWikiGuideModal() {
               <code class="font-mono">**大事な文字**</code>
               <span>→ <strong>大事な文字</strong></span>
             </div>
+            <div class="p-2 rounded bg-[#F3F6F9] space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <code class="font-mono">{赤:大事な文字}</code>
+                <span>→ <span style="color:#C0392B;font-weight:700">大事な文字</span></span>
+              </div>
+              <div class="text-[10px] text-[#6E6762]">使える色：赤・青・緑・橙・紫。文字を選んでから、上の<strong>文字色ボタン</strong>を押すと自動で入ります。</div>
+            </div>
             <div class="flex items-center justify-between gap-2 p-2 rounded bg-[#F3F6F9]">
               <code class="font-mono">---</code>
               <span class="text-[#6E6762]">→ 薄い区切り線</span>
             </div>
             <div class="p-2 rounded bg-[#F3F6F9] text-[#6E6762]">
-              <strong class="text-[#231F1E]">画像：</strong>編集画面の「＋ 画像を挿入」を押すと、カーソル位置に画像タグが自動で入ります。
+              <strong class="text-[#231F1E]">画像：</strong>編集画面の「＋ 画像を挿入」を押すと、カーソル位置に画像タグが自動で入ります。編集画面では <code>![画像](img:ed_1)</code> のように短く表示されますが、保存すると画像として表示されます。確認は「プレビュー確認」で。
             </div>
           </div>
         </div>
@@ -3854,6 +3873,23 @@ function applyWikiTemplateToEditor() {
   if (wikiEditPreviewOn) toggleWikiEditPreview();
   document.getElementById("dynamicModalRoot").innerHTML = "";
   ta.focus();
+}
+
+/* --- 編集画面の画像表示を短くする ---
+   本文中の画像は「データURL（とても長い文字列）」で保存されているため、編集画面では
+   ![画像](img:ed_1) のような短い表記に置き換え、保存・プレビュー時に元のデータへ戻す。 */
+let wikiEditImgMap = {}, wikiEditImgSeq = 0;
+function wikiCollapseImages(body) {
+  wikiEditImgMap = {}; wikiEditImgSeq = 0;
+  return String(body || "").replace(/!\[([^\]\n]*)\]\((data:image\/[^)\s]+)\)/g, (m, alt, url) => {
+    const id = "ed_" + (++wikiEditImgSeq);
+    wikiEditImgMap[id] = url;
+    return `![${alt}](img:${id})`;
+  });
+}
+function wikiExpandImages(text) {
+  return String(text || "").replace(/!\[([^\]\n]*)\]\(img:(ed_\d+)\)/g,
+    (m, alt, id) => wikiEditImgMap[id] ? `![${alt}](${wikiEditImgMap[id]})` : m);
 }
 
 /* --- 編集画面：ワンタップ書式挿入＆プレビュー切替 --- */
@@ -3903,6 +3939,23 @@ function insertWikiFmt(kind) {
     insert = `**${txt}**`;
     curStart = start + 2;
     curEnd = curStart + txt.length;
+  } else if (kind.startsWith("color:")) {
+    const c = kind.slice(6);
+    if (sel && sel.includes("\n")) {
+      // 複数行：行頭の記号（見出し・箇条書き・メモ）は残して、文字部分だけ色をつける
+      insert = sel.split("\n").map(l => {
+        if (!l.trim() || /^[-―ー－]{3,}\s*$/.test(l.trim())) return l;
+        const m = l.match(/^(\s*(?:#{1,3}|＃{1,3}|>|＞|-|・)[\s　]*)(.*)$/);
+        const pre = m ? m[1] : "", body = (m ? m[2] : l).trim();
+        return body ? `${pre}{${c}:${body}}` : l;
+      }).join("\n");
+      curStart = curEnd = start + insert.length;
+    } else {
+      const txt = sel || "色をつける文字";
+      insert = `{${c}:${txt}}`;
+      curStart = start + 3;
+      curEnd = curStart + txt.length;
+    }
   } else if (kind === "hr") {
     insert = `${needNl}---\n`;
     curStart = curEnd = start + insert.length;
@@ -3921,7 +3974,7 @@ function toggleWikiEditPreview() {
   const btn = document.getElementById("wikiPreviewToggleBtn");
   if (!ta || !pv || !btn) return;
   if (wikiEditPreviewOn) {
-    pv.innerHTML = formatWikiMd(ta.value) || '<div class="text-xs text-[#8C8279]">（本文が空です）</div>';
+    pv.innerHTML = formatWikiMd(wikiExpandImages(ta.value)) || '<div class="text-xs text-[#8C8279]">（本文が空です）</div>';
     ta.classList.add("hidden");
     tb?.classList.add("hidden");
     pv.classList.remove("hidden");
@@ -4107,8 +4160,11 @@ function renderWiki() {
   document.getElementById("wikiPageBody").innerHTML = formatWikiMd(cur.body);
 }
 
+const WIKI_COLOR_CLASS = { "赤":"r", "青":"b", "緑":"g", "橙":"o", "紫":"p" };
 function _formatWikiInline(text) {
-  return esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return esc(text)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/[{｛](赤|青|緑|橙|紫)[:：](.+?)[}｝]/g, (m, c, t) => `<span class="wc-${WIKI_COLOR_CLASS[c]}">${t}</span>`);
 }
 
 function formatWikiMd(raw) {
@@ -4223,7 +4279,7 @@ function enterWikiEditMode() {
   if (wikiEditPreviewOn) toggleWikiEditPreview();
   populateWikiCategorySelect(p.category);
   document.getElementById("editWikiTitleInput").value = p.title;
-  document.getElementById("editWikiBodyInput").value = p.body;
+  document.getElementById("editWikiBodyInput").value = wikiCollapseImages(p.body);
   document.getElementById("wikiReadView").classList.add("hidden");
   document.getElementById("wikiEditView").classList.remove("hidden");
 }
@@ -4237,7 +4293,7 @@ function saveWikiEdit() {
   const p = wikiPages.find(x=>x.id===currentWikiPageId); if (!p) return;
   p.category = getWikiEditCategory() || "攻略メモ";
   p.title = document.getElementById("editWikiTitleInput").value.trim() || "無題";
-  p.body = document.getElementById("editWikiBodyInput").value;
+  p.body = wikiExpandImages(document.getElementById("editWikiBodyInput").value);
   p.updatedAt = getTodayDateStr();
   wikiDraftPageId = null; // 保存したので下書き扱いを解除
   saveState(); cancelWikiEdit(); renderWiki();
@@ -4293,10 +4349,15 @@ async function handleWikiImageUpload(e) {
     const j = await r.json();
     const ta = document.getElementById("editWikiBodyInput");
     const pos = ta.selectionStart ?? ta.value.length;
-    const tag = `\n![画像](${j.url})\n`;
+    let ref = j.url;
+    if (String(ref).startsWith("data:")) { // 長いデータURLは編集画面では短い名前で扱う
+      const id = "ed_" + (++wikiEditImgSeq);
+      wikiEditImgMap[id] = ref; ref = "img:" + id;
+    }
+    const tag = `\n![画像](${ref})\n`;
     ta.value = ta.value.slice(0, pos) + tag + ta.value.slice(pos);
     if (wikiEditPreviewOn) {
-      document.getElementById("editWikiPreviewBox").innerHTML = formatWikiMd(ta.value);
+      document.getElementById("editWikiPreviewBox").innerHTML = formatWikiMd(wikiExpandImages(ta.value));
     }
   } catch (err) { alert("画像挿入エラー: " + err.message); }
   finally { e.target.value = ""; }
